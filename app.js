@@ -83,8 +83,7 @@ function render() {
   const stats = playerStats();
   renderSummary(stats);
   renderRanking(stats);
-  renderMonthly(stats);
-  renderSessions();
+  renderMonths();
   $("#playerList").innerHTML = stats.map((p) => `<option value="${esc(p.name)}">`).join("");
 }
 
@@ -133,69 +132,85 @@ function renderRanking(stats) {
   });
 }
 
-function renderMonthly(stats) {
-  const t = $("#monthly");
-  // month -> name -> [分數...]
-  const months = new Map();
-  data.sessions.forEach((s) => {
+const openMonths = new Set(); // 使用者展開的月份（重新繪製時保留）
+
+function renderMonths() {
+  const el = $("#months");
+  if (!data.sessions.length) { el.innerHTML = `<div class="table-wrap"><div class="empty">尚無紀錄，按「新增一日紀錄」開始。</div></div>`; return; }
+  // 依月份分組（data.sessions 已由新到舊排序）
+  const groups = new Map();
+  data.sessions.forEach((s, idx) => {
     const m = s.date.slice(0, 7);
-    if (!months.has(m)) months.set(m, new Map());
-    const mm = months.get(m);
+    if (!groups.has(m)) groups.set(m, []);
+    groups.get(m).push({ s, idx });
+  });
+  el.innerHTML = [...groups.entries()].map(([m, list]) => monthHtml(m, list)).join("");
+  el.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => openEditor(+b.dataset.edit));
+  el.querySelectorAll("details[data-month]").forEach((d) => d.ontoggle = () => {
+    d.open ? openMonths.add(d.dataset.month) : openMonths.delete(d.dataset.month);
+  });
+}
+
+function monthHtml(m, list) {
+  const label = `${m.slice(0, 4)} 年 ${+m.slice(5)} 月`;
+  const map = new Map();
+  list.forEach(({ s }) => {
     for (const [name, arr] of Object.entries(s.scores)) {
       const g = valid(arr);
       if (!g.length) continue;
-      if (!mm.has(name)) mm.set(name, []);
-      mm.get(name).push(...g);
+      if (!map.has(name)) map.set(name, { name, days: 0, games: [], bestSeries: 0 });
+      const p = map.get(name);
+      p.days++;
+      p.games.push(...g);
+      p.bestSeries = Math.max(p.bestSeries, sum(g));
     }
   });
-  const keys = [...months.keys()].sort().reverse(); // 新月份在左
-  if (!keys.length) { t.innerHTML = `<tr><td class="empty">尚無資料。</td></tr>`; return; }
-  const players = [...stats].sort((a, b) => b.avg - a.avg);
-  const monthLabel = (m) => `${m.slice(0, 4)} 年 ${+m.slice(5)} 月`;
-  const bestOf = Object.fromEntries(keys.map((m) => {
-    const avgs = [...months.get(m).values()].map((g) => sum(g) / g.length);
-    return [m, Math.max(...avgs)];
-  }));
-  const cell = (g, best) => {
-    if (!g || !g.length) return `<td>—</td>`;
-    const avg = sum(g) / g.length;
-    return `<td class="${avg === best ? "best" : ""}" title="${g.length} 局，總分 ${sum(g)}">${fmt(avg)}</td>`;
-  };
-  const head = `<thead><tr><th>選手</th><th>生涯均分</th><th>生涯總分</th>${keys.map((m) => `<th>${monthLabel(m)}</th>`).join("")}</tr></thead>`;
-  const body = players.map((p) => `<tr><td>${esc(p.name)}</td><td class="strong">${fmt(p.avg)}</td><td>${p.total}</td>${keys.map((m) => cell(months.get(m).get(p.name), bestOf[m])).join("")}</tr>`).join("");
-  const all = (m) => [...months.get(m).values()].flat();
-  const allGames = data.sessions.flatMap((s) => Object.values(s.scores).flatMap(valid));
-  const foot = `<tfoot><tr><td>全體</td><td>${fmt(sum(allGames) / allGames.length)}</td><td>${sum(allGames)}</td>${keys.map((m) => { const g = all(m); return `<td title="${g.length} 局">${fmt(sum(g) / g.length)}</td>`; }).join("")}</tr></tfoot>`;
-  t.innerHTML = head + `<tbody>${body}</tbody>` + foot;
+  const rows = [...map.values()].map((p) => ({
+    ...p, total: sum(p.games), avg: sum(p.games) / p.games.length,
+    high: Math.max(...p.games), low: Math.min(...p.games), over200: p.games.filter((x) => x >= 200).length,
+  })).sort((a, b) => b.avg - a.avg);
+  const all = rows.flatMap((r) => r.games);
+  const bestAvg = rows[0]?.avg;
+  const monthHigh = Math.max(...all);
+  const table = `<table>
+    <thead><tr><th>#</th><th>選手</th><th>${+m.slice(5)} 月均分</th><th>${+m.slice(5)} 月總分</th><th>局數</th><th>出席日數</th><th>最高局</th><th>最低局</th><th>單日最高總分</th><th>200+ 局數</th></tr></thead>
+    <tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td style="text-align:left">${esc(r.name)}</td>
+      <td class="${r.avg === bestAvg ? "best" : "strong"}">${fmt(r.avg)}</td><td>${r.total}</td><td>${r.games.length}</td><td>${r.days}</td>
+      <td class="${r.high === monthHigh ? "best" : ""}">${r.high}</td><td>${r.low}</td><td>${r.bestSeries}</td><td>${r.over200}</td></tr>`).join("")}</tbody>
+    <tfoot><tr><td></td><td style="text-align:left">全體</td><td>${fmt(sum(all) / all.length)}</td><td>${sum(all)}</td><td>${all.length}</td><td>${list.length}</td><td>${monthHigh}</td><td>${Math.min(...all)}</td><td></td><td>${all.filter((x) => x >= 200).length}</td></tr></tfoot>
+  </table>`;
+  return `<section class="month">
+    <h2>${label}</h2>
+    <div class="table-wrap">${table}</div>
+    <details data-month="${m}" ${openMonths.has(m) ? "open" : ""}>
+      <summary>每日打球明細（${list.length} 天）</summary>
+      ${list.map(({ s, idx }) => sessionHtml(s, idx)).join("")}
+    </details>
+  </section>`;
 }
 
-function renderSessions() {
-  const el = $("#sessions");
-  if (!data.sessions.length) { el.innerHTML = `<div class="table-wrap"><div class="empty">尚無紀錄。</div></div>`; return; }
-  el.innerHTML = data.sessions.map((s, idx) => {
-    const players = Object.entries(s.scores).filter(([, a]) => valid(a).length);
-    const nGames = Math.max(0, ...players.map(([, a]) => a.length));
-    const dayAll = players.flatMap(([, a]) => valid(a));
-    const dayHigh = Math.max(...dayAll);
-    const rows = players.map(([n, a]) => ({ n, a, g: valid(a) })).map((r) => ({ ...r, tot: sum(r.g), avg: sum(r.g) / r.g.length }))
-      .sort((p, q) => q.avg - p.avg);
-    const bestAvg = rows[0]?.avg;
-    const head = `<tr><th>選手</th>${Array.from({ length: nGames }, (_, i) => `<th>第 ${i + 1} 局</th>`).join("")}<th>總分</th><th>均分</th></tr>`;
-    const body = rows.map((r) => `<tr><td>${esc(r.n)}</td>${Array.from({ length: nGames }, (_, i) => {
-      const v = r.a[i];
-      return `<td class="${v === dayHigh ? "best" : ""}">${typeof v === "number" ? v : "—"}</td>`;
-    }).join("")}<td>${r.tot}</td><td class="${r.avg === bestAvg ? "best" : "strong"}">${fmt(r.avg)}</td></tr>`).join("");
-    const gameAvgs = Array.from({ length: nGames }, (_, i) => {
-      const col = valid(rows.map((r) => r.a[i]));
-      return `<td>${col.length ? fmt(sum(col) / col.length) : "—"}</td>`;
-    }).join("");
-    const foot = `<tfoot><tr><td>各局均分</td>${gameAvgs}<td>${sum(dayAll)}</td><td>${fmt(sum(dayAll) / dayAll.length)}</td></tr></tfoot>`;
-    return `<div class="session">
-      <div class="session-head"><h3>${esc(s.date)}</h3><span class="meta">${esc(s.note)}${s.note ? "・" : ""}${rows.length} 人・${dayAll.length} 局</span>
-      <button data-edit="${idx}">編輯</button></div>
-      <div class="table-wrap"><table><thead>${head}</thead><tbody>${body}</tbody>${foot}</table></div></div>`;
+function sessionHtml(s, idx) {
+  const players = Object.entries(s.scores).filter(([, a]) => valid(a).length);
+  const nGames = Math.max(0, ...players.map(([, a]) => a.length));
+  const dayAll = players.flatMap(([, a]) => valid(a));
+  const dayHigh = Math.max(...dayAll);
+  const rows = players.map(([n, a]) => ({ n, a, g: valid(a) })).map((r) => ({ ...r, tot: sum(r.g), avg: sum(r.g) / r.g.length }))
+    .sort((p, q) => q.avg - p.avg);
+  const bestAvg = rows[0]?.avg;
+  const head = `<tr><th>選手</th>${Array.from({ length: nGames }, (_, i) => `<th>第 ${i + 1} 局</th>`).join("")}<th>總分</th><th>均分</th></tr>`;
+  const body = rows.map((r) => `<tr><td>${esc(r.n)}</td>${Array.from({ length: nGames }, (_, i) => {
+    const v = r.a[i];
+    return `<td class="${v === dayHigh ? "best" : ""}">${typeof v === "number" ? v : "—"}</td>`;
+  }).join("")}<td>${r.tot}</td><td class="${r.avg === bestAvg ? "best" : "strong"}">${fmt(r.avg)}</td></tr>`).join("");
+  const gameAvgs = Array.from({ length: nGames }, (_, i) => {
+    const col = valid(rows.map((r) => r.a[i]));
+    return `<td>${col.length ? fmt(sum(col) / col.length) : "—"}</td>`;
   }).join("");
-  el.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => openEditor(+b.dataset.edit));
+  const foot = `<tfoot><tr><td>各局均分</td>${gameAvgs}<td>${sum(dayAll)}</td><td>${fmt(sum(dayAll) / dayAll.length)}</td></tr></tfoot>`;
+  return `<div class="session">
+    <div class="session-head"><h3>${esc(s.date)}</h3><span class="meta">${esc(s.note)}${s.note ? "・" : ""}${rows.length} 人・${dayAll.length} 局</span>
+    <button data-edit="${idx}">編輯</button></div>
+    <div class="table-wrap"><table><thead>${head}</thead><tbody>${body}</tbody>${foot}</table></div></div>`;
 }
 
 /* ---------- 編輯器 ---------- */

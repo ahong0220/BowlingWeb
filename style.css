@@ -57,7 +57,7 @@ button.danger { color: var(--danger); }
 .table-wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 th, td { padding: 8px 12px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
-th:first-child, td:first-child, #ranking th:nth-child(2), #monthly th:first-child { text-align: left; }
+th:first-child, td:first-child, #ranking th:nth-child(2), .month th:nth-child(2) { text-align: left; }
 th { color: var(--muted); font-weight: 600; font-size: .85rem; background: var(--card); }
 th.sortable { cursor: pointer; user-select: none; }
 th.sorted { color: var(--accent); }
@@ -98,3 +98,17 @@ input:focus { outline: 2px solid var(--accent); outline-offset: -1px; }
 .hint { color: var(--muted); font-size: .8rem; margin: 4px 0; }
 .error { color: var(--danger); font-size: .9rem; min-height: 1em; margin: 4px 0; }
 footer { max-width: 1100px; margin: 30px auto; padding: 0 16px; color: var(--muted); font-size: .8rem; }
+
+.month { margin-top: 8px; }
+.month details { margin-top: 10px; }
+.month summary {
+  cursor: pointer; user-select: none; list-style: none;
+  display: inline-flex; align-items: center; gap: 8px;
+  padding: 6px 14px; border: 1px solid var(--line); border-radius: 8px;
+  background: var(--card); font-size: .9rem;
+}
+.month summary::-webkit-details-marker { display: none; }
+.month summary::before { content: "▶"; font-size: .7rem; color: var(--muted); transition: transform .15s; }
+.month details[open] summary::before { transform: rotate(90deg); }
+.month summary:hover { border-color: var(--accent); }
+.month details[open] summary { margin-bottom: 12px; }
