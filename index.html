@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
-<link rel="stylesheet" href="style.css?v=20261202m">
+<link rel="stylesheet" href="style.css?v=20261202n">
 </head>
 <body>
 <header>
@@ -21,16 +21,20 @@
     </div>
     <div class="hero-month" id="curMonth"></div>
   </div>
+  <div class="authbar">
+    <span id="liveDot" class="live" hidden title="資料即時同步中">● LIVE</span>
+    <span class="grow"></span>
+    <span id="whoami" class="muted"></span>
+    <button id="btnLogin" class="ghost" hidden>管理員登入</button>
+    <button id="btnLogout" class="ghost" hidden>登出</button>
+  </div>
   <div class="toolbar edit-only">
     <button id="btnNew" class="primary">＋ 新增一日紀錄</button>
     <button id="btnPlayers">選手管理</button>
-    <button id="btnExport">匯出 data.json</button>
-    <label class="btn">匯入 JSON<input type="file" id="fileImport" accept=".json,application/json" hidden></label>
-    <button id="btnReset" title="捨棄瀏覽器內的修改，改用網站上的 data.json">還原為網站資料</button>
+    <button id="btnExport" title="下載目前所有資料作為備份">匯出備份</button>
+    <label class="btn" title="上傳 JSON，同日期的紀錄會被覆蓋">匯入 JSON<input type="file" id="fileImport" accept=".json,application/json" hidden></label>
   </div>
-  <p id="localNotice" class="notice edit-only" hidden>
-    目前顯示的是瀏覽器內的修改（尚未發佈）。要讓所有人看到，請「匯出 data.json」並取代 repo 中的檔案後推上 GitHub。
-  </p>
+  <p id="notice" class="notice" hidden></p>
 </header>
 
 <main>
@@ -91,7 +95,24 @@
   <div id="pBody"></div>
 </dialog>
 
+<dialog id="login" class="small-dialog">
+  <form method="dialog" id="loginForm">
+    <h2>管理員登入</h2>
+    <p class="hint">登入後可以新增、修改分數，所有人會即時看到。</p>
+    <label>Email <input type="email" id="lgEmail" autocomplete="username" required></label>
+    <label style="margin-top:10px">密碼 <input type="password" id="lgPass" autocomplete="current-password" required></label>
+    <p id="lgError" class="error"></p>
+    <div class="row end">
+      <span class="grow"></span>
+      <button type="button" id="lgCancel">取消</button>
+      <button type="submit" class="primary" id="lgSubmit">登入</button>
+    </div>
+  </form>
+</dialog>
+
 <datalist id="playerList"></datalist>
-<script src="app.js?v=20261202m"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js?v=20261202n"></script>
+<script src="app.js?v=20261202n"></script>
 </body>
 </html>

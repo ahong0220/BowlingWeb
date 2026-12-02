@@ -8,13 +8,32 @@
 - 個人頁面：點選手名字，查看生涯數據、每月均分變化、每次打球紀錄與當日名次（網址 `#p=姓名` 可直接分享）
 - 選手管理：修改選手姓名，所有日期的紀錄一起更新（改成已存在的名稱會合併兩人紀錄）
 
+## 架構
+
+- 網頁：GitHub Pages 上的純靜態檔案（`index.html`、`style.css`、`app.js`）。
+- 資料庫：[Supabase](https://supabase.com)（免費方案）。`config.js` 填入 Project URL 與 Publishable key。
+  - 任何人都能讀取；只有登入且列在 `editors` 表中的帳號能新增／修改／刪除（Row Level Security）。
+  - 有人修改資料時，開著網頁的人會即時更新。
+- 備份：若讀不到資料庫，網頁會改顯示 `data.json`（唯讀）。請定期用「匯出備份」下載並更新 `data.json`。
+- `.github/workflows/keepalive.yml`：每 3 天讀一次資料庫，避免免費方案閒置 7 天被暫停。
+
 ## 使用方式
 
-網站預設是**瀏覽模式**，看不到編輯按鈕。要新增或修改資料，請在網址後面加上 `?edit`（例如 `https://ahong0220.github.io/BowlingWeb/?edit`）。
+1. 點右上的「管理員登入」，用 Supabase 中建立的帳號登入。
+2. 按「＋ 新增一日紀錄」輸入分數，按儲存後立即寫入資料庫，所有人都看得到。
 
-1. 以編輯模式開啟網頁，按「＋ 新增一日紀錄」，選日期、輸入選手與各局分數（會自動帶入上次的選手）。
-2. 新增或修改的資料先存在**瀏覽器本機**（localStorage），只有自己看得到。
-3. 要發佈給大家看：按「匯出 data.json」，用下載的檔案取代 repo 裡的 `data.json`，然後 commit、push。
+## 建置 Supabase（只需一次）
+
+1. 在 Supabase 建立專案。
+2. SQL Editor 執行 `supabase/schema.sql`（建立資料表與權限），再執行 `supabase/seed.sql`（匯入既有資料）。
+3. Authentication → Sign In / Providers：關閉「Allow new users to sign up」。
+4. Authentication → Users → Add user：建立管理員帳號（勾選 Auto Confirm）。
+5. SQL Editor 執行，把該帳號加入編輯者名單：
+   ```sql
+   insert into public.editors (user_id)
+   select id from auth.users where email = '你的 email';
+   ```
+6. Project Settings → API Keys：把 Project URL 與 Publishable key 填進 `config.js`。
 
 ## 資料格式（data.json）
 

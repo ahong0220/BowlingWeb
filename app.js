@@ -1,15 +1,18 @@
 "use strict";
 
-const LS_KEY = "bowling-data-v1";
-
 let data = { sessions: [] };      // { sessions: [{ date, note, scores: { 選手: [分數|null, ...] } }] }
-let siteData = { sessions: [] };  // data.json 原始內容
 let sortKey = "avg", sortDir = -1;
 let editingIndex = -1;
 
-// 網址加上 ?edit 才顯示編輯功能；一般瀏覽只顯示網站上的 data.json
-const EDIT_MODE = new URLSearchParams(location.search).has("edit");
-document.body.classList.toggle("view-mode", !EDIT_MODE);
+// Supabase：有設定 config.js 就從資料庫讀寫；沒有或連不上時改讀 data.json（唯讀）
+const CFG = window.BOWLING_CONFIG || {};
+const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase
+  ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey)
+  : null;
+let user = null;      // 目前登入的帳號
+let isEditor = false; // 是否在編輯者名單中
+let online = false;   // 目前資料是否來自 Supabase
+document.body.classList.add("view-mode");
 
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -22,16 +25,50 @@ const barW = (v, max) => `${Math.max(6, Math.min(100, ((v - 100) / Math.max(1, m
 const monthLabel = (m) => `${m.slice(0, 4)} 年 ${+m.slice(5)} 月`;
 const valid = (arr) => (arr || []).filter((v) => typeof v === "number" && !isNaN(v));
 
-/* ---------- 資料載入 / 儲存 ---------- */
+/* ---------- 資料載入 / 寫入 ---------- */
 async function load() {
+  if (sb) {
+    // 官方建議：不要在 onAuthStateChange 回呼裡直接 await 其他 Supabase 呼叫
+    sb.auth.onAuthStateChange((_event, session) => { setTimeout(() => setUser(session?.user ?? null), 0); });
+    const { data: { session } } = await sb.auth.getSession();
+    await setUser(session?.user ?? null);
+    await fetchRemote();
+    // 即時更新：別人改了資料，這裡自動重新載入
+    sb.channel("sessions-changes")
+      .on("postgres_changes", { event: "*", schema: "public", table: "sessions" }, () => fetchRemote())
+      .subscribe((status) => { $("#liveDot").hidden = status !== "SUBSCRIBED"; });
+  } else {
+    await loadBackup();
+  }
+  routeHash();
+}
+
+async function fetchRemote() {
+  const { data: rows, error } = await sb.from("sessions").select("date, note, scores").order("date", { ascending: false });
+  if (error) {
+    console.error(error);
+    await loadBackup();
+    notice("暫時讀不到線上資料庫，目前顯示的是備份資料（data.json）。");
+    return;
+  }
+  online = true;
+  data = normalize({ sessions: rows });
+  notice("");
+  render();
+}
+
+async function loadBackup() {
+  online = false;
   try {
     const res = await fetch("data.json", { cache: "no-store" });
-    if (res.ok) siteData = normalize(await res.json());
+    if (res.ok) data = normalize(await res.json());
   } catch (e) { /* 以 file:// 開啟時無法 fetch，略過 */ }
-  const local = EDIT_MODE ? localStorage.getItem(LS_KEY) : null;
-  data = local ? normalize(JSON.parse(local)) : structuredClone(siteData);
   render();
-  routeHash();
+}
+
+function notice(msg) {
+  $("#notice").textContent = msg;
+  $("#notice").hidden = !msg;
 }
 
 function normalize(d) {
@@ -45,11 +82,59 @@ function normalize(d) {
   };
 }
 
-function save() {
-  data.sessions.sort((a, b) => b.date.localeCompare(a.date));
-  if (JSON.stringify(data) === JSON.stringify(siteData)) localStorage.removeItem(LS_KEY);
-  else localStorage.setItem(LS_KEY, JSON.stringify(data));
-  render();
+// 寫入資料庫：先新增／更新，再刪除（避免改日期時資料遺失）
+async function persist(upserts = [], deletes = []) {
+  if (!sb || !isEditor) { alert("請先以管理員身分登入。"); return false; }
+  document.body.classList.add("busy");
+  try {
+    if (upserts.length) {
+      const rows = upserts.map((x) => ({ date: x.date, note: x.note, scores: x.scores }));
+      const { error } = await sb.from("sessions").upsert(rows, { onConflict: "date" });
+      if (error) throw error;
+    }
+    if (deletes.length) {
+      const { error } = await sb.from("sessions").delete().in("date", deletes);
+      if (error) throw error;
+    }
+    await fetchRemote();
+    return true;
+  } catch (e) {
+    console.error(e);
+    alert("儲存失敗：" + (e.message || e));
+    return false;
+  } finally {
+    document.body.classList.remove("busy");
+  }
+}
+
+/* ---------- 登入 ---------- */
+async function setUser(u) {
+  user = u;
+  isEditor = false;
+  if (u && sb) {
+    const { data: rows } = await sb.from("editors").select("user_id").eq("user_id", u.id);
+    isEditor = !!rows?.length;
+  }
+  document.body.classList.toggle("view-mode", !isEditor);
+  $("#btnLogin").hidden = !sb || !!u;
+  $("#btnLogout").hidden = !u;
+  $("#whoami").textContent = u ? (isEditor ? u.email : `${u.email}（不是編輯者）`) : "";
+}
+
+if (sb) {
+  $("#btnLogin").onclick = () => { $("#lgError").textContent = ""; $("#login").showModal(); $("#lgEmail").focus(); };
+  $("#lgCancel").onclick = () => $("#login").close();
+  $("#loginForm").onsubmit = async (e) => {
+    e.preventDefault();
+    $("#lgSubmit").disabled = true;
+    $("#lgError").textContent = "";
+    const { error } = await sb.auth.signInWithPassword({ email: $("#lgEmail").value.trim(), password: $("#lgPass").value });
+    $("#lgSubmit").disabled = false;
+    if (error) { $("#lgError").textContent = "登入失敗：" + (error.message === "Invalid login credentials" ? "帳號或密碼錯誤" : error.message); return; }
+    $("#lgPass").value = "";
+    $("#login").close();
+  };
+  $("#btnLogout").onclick = () => sb.auth.signOut();
 }
 
 /* ---------- 統計 ---------- */
@@ -87,7 +172,6 @@ function playerStats() {
 
 /* ---------- 畫面 ---------- */
 function render() {
-  $("#localNotice").hidden = !EDIT_MODE || !localStorage.getItem(LS_KEY);
   const stats = playerStats();
   renderSummary();
   renderRanking(stats);
@@ -419,14 +503,12 @@ $("#edRemoveGame").onclick = () => {
   edGames--; edRows.forEach((r) => r.scores.length = Math.min(r.scores.length, edGames)); drawGrid();
 };
 $("#edCancel").onclick = () => $("#editor").close();
-$("#edDelete").onclick = () => {
+$("#edDelete").onclick = async () => {
   if (editingIndex < 0 || !confirm(`確定刪除 ${data.sessions[editingIndex].date} 的紀錄？`)) return;
-  data.sessions.splice(editingIndex, 1);
-  $("#editor").close();
-  save();
+  if (await persist([], [data.sessions[editingIndex].date])) $("#editor").close();
 };
 
-$("#editorForm").onsubmit = (e) => {
+$("#editorForm").onsubmit = async (e) => {
   e.preventDefault();
   const err = (m) => { $("#edError").textContent = m; };
   const date = $("#edDate").value;
@@ -448,11 +530,10 @@ $("#editorForm").onsubmit = (e) => {
   const dup = data.sessions.findIndex((s, i) => s.date === date && i !== editingIndex);
   if (dup >= 0 && !confirm(`${date} 已有紀錄，要覆蓋嗎？`)) return;
   const session = { date, note: $("#edNote").value.trim(), scores };
-  if (editingIndex >= 0) data.sessions.splice(editingIndex, 1, session);
-  else data.sessions.push(session);
-  if (dup >= 0) data.sessions = data.sessions.filter((s, i) => !(s.date === date && s !== session));
-  $("#editor").close();
-  save();
+  // 編輯時改了日期：新日期寫入後，刪掉舊日期
+  const oldDate = editingIndex >= 0 ? data.sessions[editingIndex].date : null;
+  const deletes = oldDate && oldDate !== date ? [oldDate] : [];
+  if (await persist([session], deletes)) $("#editor").close();
 };
 
 /* ---------- 選手管理（改名） ---------- */
@@ -472,7 +553,7 @@ function openPlayers() {
 
 $("#btnPlayers").onclick = openPlayers;
 $("#plCancel").onclick = () => $("#players").close();
-$("#playersForm").onsubmit = (e) => {
+$("#playersForm").onsubmit = async (e) => {
   e.preventDefault();
   const err = (m) => { $("#plError").textContent = m; };
   const map = {};
@@ -494,36 +575,30 @@ $("#playersForm").onsubmit = (e) => {
   }
   const merged = new Set(Object.values(map)).size < Object.keys(map).length;
   if (merged && !confirm("有選手會被合併成同一人，確定嗎？")) return;
-  data.sessions.forEach((s) => {
-    s.scores = Object.fromEntries(Object.entries(s.scores).map(([n, a]) => [map[n] ?? n, a]));
-  });
-  $("#players").close();
-  save();
+  // 只更新有出現被改名選手的日期
+  const affected = data.sessions
+    .filter((s) => Object.keys(s.scores).some((n) => map[n] && map[n] !== n))
+    .map((s) => ({ ...s, scores: Object.fromEntries(Object.entries(s.scores).map(([n, a]) => [map[n] ?? n, a])) }));
+  if (await persist(affected)) $("#players").close();
 };
 
-/* ---------- 匯出 / 匯入 / 還原 ---------- */
+/* ---------- 匯出備份 / 匯入 ---------- */
 $("#btnNew").onclick = () => openEditor();
 $("#btnExport").onclick = () => {
   const blob = new Blob([JSON.stringify(data, null, 2) + "\n"], { type: "application/json" });
-  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "data.json" });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `bowling-backup-${new Date().toLocaleDateString("sv-SE")}.json` });
   a.click();
   URL.revokeObjectURL(a.href);
 };
 $("#fileImport").onchange = async (e) => {
   const f = e.target.files[0];
   if (!f) return;
-  try {
-    data = normalize(JSON.parse(await f.text()));
-    save();
-  } catch { alert("檔案格式不正確。"); }
   e.target.value = "";
+  let incoming;
+  try { incoming = normalize(JSON.parse(await f.text())); } catch { return alert("檔案格式不正確。"); }
+  if (!incoming.sessions.length) return alert("檔案裡沒有任何紀錄。");
+  const overlap = incoming.sessions.filter((s) => data.sessions.some((x) => x.date === s.date)).length;
+  if (!confirm(`將匯入 ${incoming.sessions.length} 天的紀錄${overlap ? `，其中 ${overlap} 天會覆蓋現有資料` : ""}。確定嗎？`)) return;
+  await persist(incoming.sessions);
 };
-$("#btnReset").onclick = () => {
-  if (!localStorage.getItem(LS_KEY)) return alert("目前已是網站上的資料。");
-  if (!confirm("捨棄瀏覽器內的所有修改？（建議先匯出備份）")) return;
-  localStorage.removeItem(LS_KEY);
-  data = structuredClone(siteData);
-  render();
-};
-
 load();

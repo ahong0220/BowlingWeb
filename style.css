@@ -274,3 +274,18 @@ input:focus { outline: 2px solid var(--amber); outline-offset: -1px; }
   .card { padding: 12px 14px 14px; }
   th, td { padding: 8px 10px; }
 }
+
+/* ---------- 登入列 ---------- */
+.authbar { display: flex; align-items: center; gap: 10px; margin-top: 10px; min-height: 30px; font-size: .85rem; }
+.authbar .grow { flex: 1; }
+button.ghost { background: transparent; padding: 4px 12px; font-size: .82rem; color: var(--muted); }
+button.ghost:hover { color: var(--text); }
+.live {
+  font-family: var(--num); font-weight: 700; letter-spacing: .12em; font-size: .75rem; color: var(--up);
+  animation: pulse 2s ease-in-out infinite;
+}
+@keyframes pulse { 50% { opacity: .45; } }
+.small-dialog { width: min(380px, 92vw); }
+.small-dialog input { width: 100%; }
+body.busy { cursor: progress; }
+body.busy dialog button { pointer-events: none; opacity: .6; }

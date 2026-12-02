@@ -1,0 +1,58 @@
+-- 保齡球分數統計：Supabase 資料庫建置
+-- 在 Supabase 後台 → SQL Editor 貼上整份執行一次即可。
+
+-- 每日紀錄：一天一列，scores 格式與 data.json 相同 { "選手": [分數或 null, ...] }
+create table if not exists public.sessions (
+  date       date primary key,
+  note       text not null default '',
+  scores     jsonb not null default '{}'::jsonb check (jsonb_typeof(scores) = 'object'),
+  updated_at timestamptz not null default now()
+);
+
+-- 編輯者名單：只有列在這裡的登入帳號可以新增／修改／刪除
+create table if not exists public.editors (
+  user_id uuid primary key references auth.users (id) on delete cascade
+);
+
+create or replace function public.is_editor()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (select 1 from public.editors where user_id = auth.uid());
+$$;
+
+alter table public.sessions enable row level security;
+alter table public.editors  enable row level security;
+
+drop policy if exists "任何人可讀" on public.sessions;
+drop policy if exists "編輯者可新增" on public.sessions;
+drop policy if exists "編輯者可修改" on public.sessions;
+drop policy if exists "編輯者可刪除" on public.sessions;
+create policy "任何人可讀"   on public.sessions for select to anon, authenticated using (true);
+create policy "編輯者可新增" on public.sessions for insert to authenticated with check (public.is_editor());
+create policy "編輯者可修改" on public.sessions for update to authenticated using (public.is_editor()) with check (public.is_editor());
+create policy "編輯者可刪除" on public.sessions for delete to authenticated using (public.is_editor());
+
+drop policy if exists "可查看自己是否為編輯者" on public.editors;
+create policy "可查看自己是否為編輯者" on public.editors for select to authenticated using (user_id = auth.uid());
+
+-- 自動更新 updated_at
+create or replace function public.touch_updated_at()
+returns trigger language plpgsql as $$
+begin
+  new.updated_at = now();
+  return new;
+end $$;
+drop trigger if exists sessions_touch on public.sessions;
+create trigger sessions_touch before update on public.sessions
+  for each row execute function public.touch_updated_at();
+
+-- 即時更新：有人改資料時，開著網頁的人會自動看到
+do $$
+begin
+  alter publication supabase_realtime add table public.sessions;
+exception when duplicate_object then null;
+end $$;
