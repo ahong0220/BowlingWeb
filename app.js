@@ -424,7 +424,7 @@ function sessionHtml(s, idx) {
   }).join("");
   const foot = `<tfoot><tr>${league ? "<td></td>" : ""}<td>各局均分</td>${league ? "<td></td>" : ""}${gameAvgs}<td>${sum(dayAll)}</td><td>${fmt(sum(dayAll) / dayAll.length)}</td>${league ? "<td></td>" : ""}</tr></tfoot>`;
   return `<div class="session">
-    <div class="session-head"><h3>${esc(s.date)}</h3>${modeTag(s.mode)}<span class="meta">${esc(s.note)}${s.note ? "・" : ""}${rows.length} 人・${dayAll.length} 局${league ? '・<span title="同分時依序比較最高一局、第二高一局……（皆含加分）">依加分後總分排名，同分比最高局</span>' : ""}</span>
+    <div class="session-head"><h3>${esc(s.date)}</h3>${modeTag(s.mode)}<span class="meta">${esc(s.note)}${s.note ? "・" : ""}${rows.length} 人・${Math.max(0, ...rows.map((r) => valid(r.a).length))} 局${league ? '・<span title="同分時依序比較最高一局、第二高一局……（皆含加分）">依加分後總分排名，同分比最高局</span>' : ""}</span>
     <button class="edit-only" data-edit="${idx}">編輯</button></div>
     <div class="table-wrap"><table class="${league ? "league-table" : ""}"><thead>${head}</thead><tbody>${body}</tbody>${foot}</table></div></div>`;
 }
