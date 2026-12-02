@@ -369,7 +369,7 @@ function monthHtml(m, list, avgOf, olderMonths) {
   rows.forEach((r) => Object.assign(r, { cmp: diffHtml(r.name, r.avg, avgOf, olderMonths) }));
   const allCmp = diffHtml("\u0000全體", sum(all) / all.length, avgOf, olderMonths);
   const improved = rows.filter((r) => r.cmp.diff > 0).sort((a, b) => b.cmp.diff - a.cmp.diff)[0];
-  const badge = improved ? `<span class="badge">🏅 本月進步最多：${plink(improved.name)} ↑ ${fmt(improved.cmp.diff)}</span>` : "";
+  const badge = improved ? `<span class="badge">本月進步最多：${plink(improved.name)} ↑ ${fmt(improved.cmp.diff)}</span>` : "";
   const table = `<table>
     <thead><tr><th>#</th><th>選手</th><th>${+m.slice(5)} 月均分</th><th>較上月</th><th>${+m.slice(5)} 月總分</th><th>局數</th><th>出席日數</th><th>最高局</th><th>單日最高總分</th><th>200+ 局數</th></tr></thead>
     <tbody>${rows.map((r, i) => `<tr class="${i === 0 ? "top1" : ""}"><td>${medal(i)}</td><td style="text-align:left">${plink(r.name)}</td>

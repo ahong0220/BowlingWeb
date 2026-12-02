@@ -6,18 +6,15 @@
 <title>保齡球分數統計</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
-<link rel="stylesheet" href="style.css?v=20261202t">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600;700&family=Noto+Sans+TC:wght@300;400;500;700&display=swap">
+<link rel="stylesheet" href="style.css?v=20261203a">
 </head>
 <body>
 <header>
   <div class="hero">
     <div class="brand">
-      <span class="brand-icon">🎳</span>
-      <div>
-        <div class="brand-en">BOWLING LEAGUE</div>
-        <h1>保齡球分數統計</h1>
-      </div>
+      <div class="brand-en">Bowling League</div>
+      <h1>保齡球分數統計</h1>
     </div>
     <div class="hero-month" id="curMonth"></div>
   </div>
@@ -39,11 +36,11 @@
 </header>
 
 <main>
-  <h2 class="sec">本月焦點 <span class="mode-chip mode-name"></span> <small>THIS MONTH</small></h2>
+  <h2 class="sec">本月焦點 <span class="mode-chip mode-name"></span></h2>
   <section id="summary" class="cards"></section>
 
   <section>
-    <h2 class="sec">生涯統計 <span class="mode-chip mode-name"></span> <small>CAREER</small></h2>
+    <h2 class="sec">生涯統計 <span class="mode-chip mode-name"></span></h2>
     <div class="table-wrap"><table id="ranking"></table></div>
   </section>
 
@@ -118,7 +115,7 @@
 
 <datalist id="playerList"></datalist>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=20261202t"></script>
-<script src="app.js?v=20261202t"></script>
+<script src="config.js?v=20261203a"></script>
+<script src="app.js?v=20261203a"></script>
 </body>
 </html>
