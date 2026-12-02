@@ -4,11 +4,23 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>保齡球分數統計</title>
-<link rel="stylesheet" href="style.css?v=20261202k">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
+<link rel="stylesheet" href="style.css?v=20261202l">
 </head>
 <body>
 <header>
-  <h1>🎳 保齡球分數統計</h1>
+  <div class="hero">
+    <div class="brand">
+      <span class="brand-icon">🎳</span>
+      <div>
+        <div class="brand-en">BOWLING LEAGUE</div>
+        <h1>保齡球分數統計</h1>
+      </div>
+    </div>
+    <div class="hero-month" id="curMonth"></div>
+  </div>
   <div class="toolbar edit-only">
     <button id="btnNew" class="primary">＋ 新增一日紀錄</button>
     <button id="btnPlayers">選手管理</button>
@@ -22,10 +34,11 @@
 </header>
 
 <main>
+  <h2 class="sec">本月焦點 <small>THIS MONTH</small></h2>
   <section id="summary" class="cards"></section>
 
   <section>
-    <h2>生涯統計</h2>
+    <h2 class="sec">生涯統計 <small>CAREER</small></h2>
     <div class="table-wrap"><table id="ranking"></table></div>
   </section>
 
@@ -79,6 +92,6 @@
 </dialog>
 
 <datalist id="playerList"></datalist>
-<script src="app.js?v=20261202k"></script>
+<script src="app.js?v=20261202l"></script>
 </body>
 </html>

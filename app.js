@@ -16,6 +16,9 @@ const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&
 const fmt = (n, d = 1) => (n == null || isNaN(n) ? "—" : n.toFixed(d));
 const sum = (a) => a.reduce((x, y) => x + y, 0);
 const plink = (n) => `<a class="plink" href="#p=${encodeURIComponent(n)}">${esc(n)}</a>`;
+const medal = (i) => `<span class="rk ${i < 3 ? "rk" + (i + 1) : ""}">${i + 1}</span>`;
+// 均分長條寬度：以 100 分為底，最高者為 100%
+const barW = (v, max) => `${Math.max(6, Math.min(100, ((v - 100) / Math.max(1, max - 100)) * 100)).toFixed(1)}%`;
 const monthLabel = (m) => `${m.slice(0, 4)} 年 ${+m.slice(5)} 月`;
 const valid = (arr) => (arr || []).filter((v) => typeof v === "number" && !isNaN(v));
 
@@ -95,9 +98,9 @@ function render() {
 // 最上方卡片：以最近一個有紀錄的月份為準
 function renderSummary() {
   const el = $("#summary");
-  if (!data.sessions.length) { el.innerHTML = ""; return; }
+  if (!data.sessions.length) { el.innerHTML = ""; $("#curMonth").innerHTML = ""; return; }
   const m = data.sessions[0].date.slice(0, 7); // sessions 由新到舊
-  const mm = `${+m.slice(5)} 月`;
+  $("#curMonth").innerHTML = `<span class="yr">${m.slice(0, 4)}</span><b>${+m.slice(5)}</b><span class="mo">月</span>`;
   const sess = data.sessions.filter((s) => s.date.startsWith(m));
   const games = new Map();               // 選手 -> 本月所有局
   let high = [], series = [];            // 最高單局、單日最高總分（同分全列）
@@ -115,15 +118,15 @@ function renderSummary() {
     avgKing = best(avgKing, { v: Math.round((sum(g) / g.length) * 1000) / 1000, n });
   });
   const names = (list) => list.map((x) => plink(x.n)).join("、");
-  const who = (list) => list.map((x) => `${x.n}・${x.d}`).join("；");
+  const who = (list) => list.map((x) => `${esc(x.n)}・${x.d.slice(5).replace("-", "/")}`).join("；");
   const cards = [
-    [`${mm}單日最高總分`, series[0].v, who(series)],
-    [`${mm}總分王`, names(totalKing), `${mm}總分 ${totalKing[0].v}`],
-    [`${mm}最高單局`, high[0].v, who(high)],
-    [`${mm}均分王`, names(avgKing), `${mm}均分 ${fmt(avgKing[0].v)}`],
+    ["單日最高總分", series[0].v, who(series), ""],
+    ["月總分王", names(totalKing), `月總分 <b>${totalKing[0].v}</b>`, "name"],
+    ["最高單局", high[0].v, who(high), ""],
+    ["月均分王", names(avgKing), `月均分 <b>${fmt(avgKing[0].v)}</b>`, "name"],
   ];
-  el.innerHTML = cards.map(([l, v, sub]) =>
-    `<div class="card"><div class="label">${l}</div><div class="value">${v}</div><div class="sub">${esc(sub)}</div></div>`).join("");
+  el.innerHTML = cards.map(([l, v, sub, cls]) =>
+    `<div class="card"><div class="label">${l}</div><div class="value ${cls}">${v}</div><div class="sub">${sub}</div></div>`).join("");
 }
 
 const COLS = [
@@ -139,11 +142,12 @@ function renderRanking(stats) {
     return (typeof x === "string" ? x.localeCompare(y, "zh-Hant") : x - y) * sortDir;
   });
   const best = Math.max(...stats.map((p) => p.avg));
+  const byAvg = sortKey === "avg" && sortDir < 0;
   t.innerHTML =
     `<thead><tr><th>#</th>${COLS.map(([k, l]) => `<th class="sortable ${k === sortKey ? "sorted" : ""}" data-k="${k}">${l}${k === sortKey ? (sortDir < 0 ? " ▼" : " ▲") : ""}</th>`).join("")}</tr></thead><tbody>` +
-    stats.map((p, i) => `<tr><td>${i + 1}</td>
+    stats.map((p, i) => `<tr class="${byAvg && i === 0 ? "top1" : ""}"><td>${byAvg ? medal(i) : `<span class="rk">${i + 1}</span>`}</td>
       <td style="text-align:left">${plink(p.name)}</td>
-      <td class="${p.avg === best ? "best" : "strong"}">${fmt(p.avg)}</td>
+      <td class="bar ${p.avg === best ? "best" : "strong"}" style="--w:${barW(p.avg, best)}">${fmt(p.avg)}</td>
       <td>${p.count}</td><td>${p.days}</td><td>${p.total}</td>
       <td>${p.high}</td><td>${p.bestSeries}</td><td>${p.over200}</td></tr>`).join("") + "</tbody>";
   t.querySelectorAll("th.sortable").forEach((th) => th.onclick = () => {
@@ -200,7 +204,6 @@ function diffHtml(name, avg, avgOf, olderMonths) {
 }
 
 function monthHtml(m, list, avgOf, olderMonths) {
-  const label = monthLabel(m);
   const map = new Map();
   list.forEach(({ s }) => {
     for (const [name, arr] of Object.entries(s.scores)) {
@@ -226,13 +229,13 @@ function monthHtml(m, list, avgOf, olderMonths) {
   const badge = improved ? `<span class="badge">🏅 本月進步最多：${plink(improved.name)} ↑ ${fmt(improved.cmp.diff)}</span>` : "";
   const table = `<table>
     <thead><tr><th>#</th><th>選手</th><th>${+m.slice(5)} 月均分</th><th>較上月</th><th>${+m.slice(5)} 月總分</th><th>局數</th><th>出席日數</th><th>最高局</th><th>單日最高總分</th><th>200+ 局數</th></tr></thead>
-    <tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td style="text-align:left">${plink(r.name)}</td>
-      <td class="${r.avg === bestAvg ? "best" : "strong"}">${fmt(r.avg)}</td><td>${r.cmp.html}</td><td>${r.total}</td><td>${r.games.length}</td><td>${r.days}</td>
+    <tbody>${rows.map((r, i) => `<tr class="${i === 0 ? "top1" : ""}"><td>${medal(i)}</td><td style="text-align:left">${plink(r.name)}</td>
+      <td class="bar ${r.avg === bestAvg ? "best" : "strong"}" style="--w:${barW(r.avg, bestAvg)}">${fmt(r.avg)}</td><td>${r.cmp.html}</td><td>${r.total}</td><td>${r.games.length}</td><td>${r.days}</td>
       <td class="${r.high === monthHigh ? "best" : ""}">${r.high}</td><td>${r.bestSeries}</td><td>${r.over200}</td></tr>`).join("")}</tbody>
     <tfoot><tr><td></td><td style="text-align:left">全體</td><td>${fmt(sum(all) / all.length)}</td><td>${allCmp.html}</td><td>${sum(all)}</td><td>${all.length}</td><td>${list.length}</td><td>${monthHigh}</td><td></td><td>${all.filter((x) => x >= 200).length}</td></tr></tfoot>
   </table>`;
   return `<section class="month">
-    <div class="month-head"><h2>${label}</h2>${badge}</div>
+    <div class="month-head"><h2><span class="yr">${m.slice(0, 4)}</span>${+m.slice(5)} 月</h2>${badge}</div>
     <div class="table-wrap">${table}</div>
     <details data-month="${m}" ${openMonths.has(m) ? "open" : ""}>
       <summary>每日打球明細（${list.length} 天）</summary>
