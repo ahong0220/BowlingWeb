@@ -184,6 +184,7 @@ function monthHtml(m, list) {
     <div class="table-wrap">${table}</div>
     <details data-month="${m}" ${openMonths.has(m) ? "open" : ""}>
       <summary>每日打球明細（${list.length} 天）</summary>
+      <p class="color-key"><span class="game-high">■</span> 該局最高分　<span class="day-high">■</span> 當日最高分</p>
       ${list.map(({ s, idx }) => sessionHtml(s, idx)).join("")}
     </details>
   </section>`;
@@ -198,9 +199,12 @@ function sessionHtml(s, idx) {
     .sort((p, q) => q.avg - p.avg);
   const bestAvg = rows[0]?.avg;
   const head = `<tr><th>選手</th>${Array.from({ length: nGames }, (_, i) => `<th>第 ${i + 1} 局</th>`).join("")}<th>總分</th><th>均分</th></tr>`;
+  // 每局（每欄）的最高分
+  const gameHigh = Array.from({ length: nGames }, (_, i) => Math.max(...valid(rows.map((r) => r.a[i]))));
   const body = rows.map((r) => `<tr><td>${esc(r.n)}</td>${Array.from({ length: nGames }, (_, i) => {
     const v = r.a[i];
-    return `<td class="${v === dayHigh ? "best" : ""}">${typeof v === "number" ? v : "—"}</td>`;
+    const cls = typeof v !== "number" ? "" : v === dayHigh ? "day-high" : v === gameHigh[i] ? "game-high" : "";
+    return `<td class="${cls}">${typeof v === "number" ? v : "—"}</td>`;
   }).join("")}<td>${r.tot}</td><td class="${r.avg === bestAvg ? "best" : "strong"}">${fmt(r.avg)}</td></tr>`).join("");
   const gameAvgs = Array.from({ length: nGames }, (_, i) => {
     const col = valid(rows.map((r) => r.a[i]));
