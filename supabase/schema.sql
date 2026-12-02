@@ -27,6 +27,13 @@ $$;
 alter table public.sessions enable row level security;
 alter table public.editors  enable row level security;
 
+-- 開放網頁存取資料表（新專案預設不開放）；實際能做什麼仍由下方的 policy 控管
+grant usage on schema public to anon, authenticated;
+grant select on public.sessions to anon, authenticated;
+grant insert, update, delete on public.sessions to authenticated;
+grant select on public.editors to authenticated;
+grant execute on function public.is_editor() to authenticated;
+
 drop policy if exists "任何人可讀" on public.sessions;
 drop policy if exists "編輯者可新增" on public.sessions;
 drop policy if exists "編輯者可修改" on public.sessions;
