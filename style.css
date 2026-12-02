@@ -324,3 +324,13 @@ body.busy dialog button { pointer-events: none; opacity: .6; }
 .mode-pick label { flex-direction: row; align-items: center; gap: 6px; color: var(--text); font-size: .95rem; display: inline-flex; }
 .mode-pick { flex-direction: row; flex-wrap: wrap; column-gap: 14px; align-items: center; }
 .mode-pick legend { width: 100%; }
+
+/* ---------- 週賽加分 ---------- */
+.bonus {
+  display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 5px;
+  font-family: var(--num); font-size: .78rem; font-weight: 600; line-height: 1.5;
+  color: var(--up); border: 1px solid rgba(47,214,123,.45); vertical-align: middle;
+}
+.grid input.bonus-in { width: 56px; text-align: right; font-family: var(--num); color: var(--up); }
+#edGrid.no-bonus .bonus-col { display: none; }
+.color-key > span { display: inline-flex; align-items: center; gap: 4px; }

@@ -12,6 +12,8 @@
 
 每天的紀錄分為「週賽」或「個人」兩種類型（同一天可同時有兩種）。網站上方可切換「週賽／個人／全部」，所有統計只計算目前模式的紀錄；網址加上 `?mode=league`、`?mode=personal` 或 `?mode=all` 可直接指定模式。
 
+週賽可為每位選手設定「加分」：該場每一局的分數 = 實際分數 + 加分，所有統計都以加分後的分數計算。新增週賽紀錄時會自動帶入該選手上一次週賽的加分。
+
 ## 架構
 
 - 網頁：GitHub Pages 上的純靜態檔案（`index.html`、`style.css`、`app.js`）。
@@ -30,7 +32,7 @@
 
 1. 在 Supabase 建立專案。
 2. SQL Editor 執行 `supabase/schema.sql`（建立資料表與權限），再執行 `supabase/seed.sql`（匯入既有資料）。
-   （2026-12 以前建立的資料庫，另外執行一次 `supabase/migrate-002-mode.sql` 加上類型欄位。）
+   （2026-12 以前建立的資料庫，依序執行 `supabase/migrate-002-mode.sql`、`supabase/migrate-003-bonus.sql`。）
 3. Authentication → Sign In / Providers：關閉「Allow new users to sign up」。
 4. Authentication → Users → Add user：建立管理員帳號（勾選 Auto Confirm）。
 5. SQL Editor 執行，把該帳號加入編輯者名單：

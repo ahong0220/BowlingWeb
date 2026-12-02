@@ -85,6 +85,7 @@ function normalize(d) {
       date: String(s.date || ""),
       mode: s.mode === "league" ? "league" : "personal",
       note: String(s.note || ""),
+      bonus: Object.fromEntries(Object.entries(s.bonus || {}).filter(([, v]) => Number.isFinite(Number(v)) && Number(v) !== 0).map(([k, v]) => [k, Math.round(Number(v))])),
       scores: Object.fromEntries(Object.entries(s.scores || {}).map(([k, v]) => [k, (v || []).map((x) => (x === null || x === "" ? null : Number(x)))])),
     })).sort((a, b) => b.date.localeCompare(a.date)),
   };
@@ -96,7 +97,7 @@ async function persist(upserts = [], deletes = []) {
   document.body.classList.add("busy");
   try {
     if (upserts.length) {
-      const rows = upserts.map((x) => ({ date: x.date, mode: x.mode, note: x.note, scores: x.scores }));
+      const rows = upserts.map((x) => ({ date: x.date, mode: x.mode, note: x.note, scores: x.scores, bonus: x.mode === "league" ? (x.bonus || {}) : {} }));
       const { error } = await sb.from("sessions").upsert(rows, { onConflict: "date,mode" });
       if (error) throw error;
     }
@@ -160,6 +161,17 @@ function renderModeTabs() {
   });
   document.querySelectorAll(".mode-name").forEach((el) => el.textContent = MODES[viewMode]);
 }
+// 週賽：每局分數 = 實際分數 + 加分（raw 保留實際分數，供編輯與顯示）
+function withBonus(s) {
+  const b = s.mode === "league" ? s.bonus : {};
+  return {
+    ...s, raw: s.scores,
+    scores: Object.fromEntries(Object.entries(s.scores).map(([n, a]) => [n, a.map((v) => (typeof v === "number" ? v + (b[n] || 0) : v))])),
+  };
+}
+const bonusOf = (s, n) => (s.mode === "league" ? s.bonus[n] || 0 : 0);
+// 選手最近一次週賽的加分（新增紀錄時自動帶入）
+const lastBonus = (n) => allSessions.find((s) => s.mode === "league" && n in s.scores)?.bonus[n] ?? "";
 const modeTag = (m) => `<span class="mode-tag ${m}">${MODES[m]}</span>`;
 
 /* ---------- 統計 ---------- */
@@ -170,9 +182,9 @@ function playerStats(sessions = data.sessions) {
     for (const [name, arr] of Object.entries(s.scores)) {
       const g = valid(arr);
       if (!g.length) continue;
-      if (!map.has(name)) map.set(name, { name, days: 0, games: [], bestSeries: 0, daily: [] });
+      if (!map.has(name)) map.set(name, { name, dates: new Set(), games: [], bestSeries: 0, daily: [] });
       const p = map.get(name);
-      p.days++;
+      p.dates.add(s.date);
       p.games.push(...g);
       p.bestSeries = Math.max(p.bestSeries, sum(g));
       p.daily.push({ date: s.date, avg: sum(g) / g.length });
@@ -182,7 +194,7 @@ function playerStats(sessions = data.sessions) {
     const total = sum(p.games);
     return {
       name: p.name,
-      days: p.days,
+      days: p.dates.size,
       count: p.games.length,
       total,
       avg: total / p.games.length,
@@ -197,7 +209,7 @@ function playerStats(sessions = data.sessions) {
 
 /* ---------- 畫面 ---------- */
 function render() {
-  data = { sessions: viewMode === "all" ? allSessions : allSessions.filter((s) => s.mode === viewMode) };
+  data = { sessions: (viewMode === "all" ? allSessions : allSessions.filter((s) => s.mode === viewMode)).map(withBonus) };
   renderModeTabs();
   const stats = playerStats();
   renderSummary();
@@ -320,15 +332,15 @@ function monthHtml(m, list, avgOf, olderMonths) {
     for (const [name, arr] of Object.entries(s.scores)) {
       const g = valid(arr);
       if (!g.length) continue;
-      if (!map.has(name)) map.set(name, { name, days: 0, games: [], bestSeries: 0 });
+      if (!map.has(name)) map.set(name, { name, dates: new Set(), games: [], bestSeries: 0 });
       const p = map.get(name);
-      p.days++;
+      p.dates.add(s.date);
       p.games.push(...g);
       p.bestSeries = Math.max(p.bestSeries, sum(g));
     }
   });
   const rows = [...map.values()].map((p) => ({
-    ...p, total: sum(p.games), avg: sum(p.games) / p.games.length,
+    ...p, days: p.dates.size, total: sum(p.games), avg: sum(p.games) / p.games.length,
     high: Math.max(...p.games), over200: p.games.filter((x) => x >= 200).length,
   })).sort((a, b) => b.avg - a.avg);
   const all = rows.flatMap((r) => r.games);
@@ -343,14 +355,14 @@ function monthHtml(m, list, avgOf, olderMonths) {
     <tbody>${rows.map((r, i) => `<tr class="${i === 0 ? "top1" : ""}"><td>${medal(i)}</td><td style="text-align:left">${plink(r.name)}</td>
       <td class="bar ${r.avg === bestAvg ? "best" : "strong"}" style="--w:${barW(r.avg, bestAvg)}">${fmt(r.avg)}</td><td>${r.cmp.html}</td><td>${r.total}</td><td>${r.games.length}</td><td>${r.days}</td>
       <td class="${r.high === monthHigh ? "best" : ""}">${r.high}</td><td>${r.bestSeries}</td><td>${r.over200}</td></tr>`).join("")}</tbody>
-    <tfoot><tr><td></td><td style="text-align:left">全體</td><td>${fmt(sum(all) / all.length)}</td><td>${allCmp.html}</td><td>${sum(all)}</td><td>${all.length}</td><td>${list.length}</td><td>${monthHigh}</td><td></td><td>${all.filter((x) => x >= 200).length}</td></tr></tfoot>
+    <tfoot><tr><td></td><td style="text-align:left">全體</td><td>${fmt(sum(all) / all.length)}</td><td>${allCmp.html}</td><td>${sum(all)}</td><td>${all.length}</td><td>${new Set(list.map(({ s }) => s.date)).size}</td><td>${monthHigh}</td><td></td><td>${all.filter((x) => x >= 200).length}</td></tr></tfoot>
   </table>`;
   return `<section class="month">
     <div class="month-head"><h2><span class="yr">${m.slice(0, 4)}</span>${+m.slice(5)} 月</h2>${badge}</div>
     <div class="table-wrap">${table}</div>
     <details data-month="${m}" ${openMonths.has(m) ? "open" : ""}>
-      <summary>每日打球明細（${list.length} 天）</summary>
-      <p class="color-key"><span class="game-high">■</span> 該局最高分　<span class="day-high">■</span> 當日最高分</p>
+      <summary>每日打球明細（${list.length} 筆）</summary>
+      <p class="color-key"><span><span class="game-high">■</span> 該局最高分</span><span><span class="day-high">■</span> 當日最高分</span>${list.some(({ s }) => s.mode === "league" && Object.keys(s.bonus).length) ? `<span><span class="bonus">+N</span> 週賽加分（分數已含加分）</span>` : ""}</p>
       ${list.map(({ s, idx }) => sessionHtml(s, idx)).join("")}
     </details>
   </section>`;
@@ -367,10 +379,11 @@ function sessionHtml(s, idx) {
   const head = `<tr><th>選手</th>${Array.from({ length: nGames }, (_, i) => `<th>第 ${i + 1} 局</th>`).join("")}<th>總分</th><th>均分</th></tr>`;
   // 每局（每欄）的最高分
   const gameHigh = Array.from({ length: nGames }, (_, i) => Math.max(...valid(rows.map((r) => r.a[i]))));
-  const body = rows.map((r) => `<tr><td>${plink(r.n)}</td>${Array.from({ length: nGames }, (_, i) => {
+  const body = rows.map((r) => `<tr><td>${plink(r.n)}${bonusOf(s, r.n) ? `<span class="bonus">+${bonusOf(s, r.n)}</span>` : ""}</td>${Array.from({ length: nGames }, (_, i) => {
     const v = r.a[i];
     const cls = typeof v !== "number" ? "" : v === dayHigh ? "day-high" : v === gameHigh[i] ? "game-high" : "";
-    return `<td class="${cls}">${typeof v === "number" ? v : "—"}</td>`;
+    const tip = typeof v === "number" && bonusOf(s, r.n) ? ` title="實際 ${s.raw[r.n][i]} ＋ 加分 ${bonusOf(s, r.n)}"` : "";
+    return `<td class="${cls}"${tip}>${typeof v === "number" ? v : "—"}</td>`;
   }).join("")}<td>${r.tot}</td><td class="${r.avg === bestAvg ? "best" : "strong"}">${fmt(r.avg)}</td></tr>`).join("");
   const gameAvgs = Array.from({ length: nGames }, (_, i) => {
     const col = valid(rows.map((r) => r.a[i]));
@@ -416,11 +429,11 @@ function openPlayer(name) {
   const months = new Map();
   [...days].reverse().forEach((d) => {
     const m = d.s.date.slice(0, 7);
-    if (!months.has(m)) months.set(m, { m, games: [], days: 0 });
+    if (!months.has(m)) months.set(m, { m, games: [], dates: new Set() });
     const x = months.get(m);
-    x.games.push(...d.g); x.days++;
+    x.games.push(...d.g); x.dates.add(d.s.date);
   });
-  const mlist = [...months.values()].map((x) => ({ ...x, avg: sum(x.games) / x.games.length, total: sum(x.games), high: Math.max(...x.games) }));
+  const mlist = [...months.values()].map((x) => ({ ...x, days: x.dates.size, avg: sum(x.games) / x.games.length, total: sum(x.games), high: Math.max(...x.games) }));
   mlist.forEach((x, i) => x.diff = i ? x.avg - mlist[i - 1].avg : null);
   mlist.reverse();
   const bestMonth = Math.max(...mlist.map((x) => x.avg));
@@ -471,7 +484,7 @@ function openEditor(idx = -1) {
     $("#edDate").value = s.date;
     setEdMode(s.mode);
     $("#edNote").value = s.note;
-    edRows = Object.entries(s.scores).map(([name, a]) => ({ name, scores: a.map((v) => (v == null ? "" : String(v))) }));
+    edRows = Object.entries(s.raw).map(([name, a]) => ({ name, bonus: s.bonus[name] ? String(s.bonus[name]) : "", scores: a.map((v) => (v == null ? "" : String(v))) }));
     edGames = Math.max(1, ...edRows.map((r) => r.scores.length));
     $("#edDelete").hidden = false;
   } else {
@@ -481,32 +494,59 @@ function openEditor(idx = -1) {
     $("#edNote").value = data.sessions[0]?.note || "";
     // 預設帶入上一次出席的選手
     const last = data.sessions[0] ? Object.keys(data.sessions[0].scores) : [];
-    edRows = (last.length ? last : ["", ""]).map((name) => ({ name, scores: [] }));
+    edRows = (last.length ? last : ["", ""]).map((name) => ({ name, bonus: name ? String(lastBonus(name)) : "", scores: [] }));
     edGames = 3;
     $("#edDelete").hidden = true;
   }
   drawGrid();
+  syncBonusCol();
   $("#editor").showModal();
 }
 
 function setEdMode(m) { document.querySelectorAll('input[name="edMode"]').forEach((r) => r.checked = r.value === m); }
 const getEdMode = () => document.querySelector('input[name="edMode"]:checked')?.value || "league";
+// 加分欄只在週賽顯示
+function syncBonusCol() {
+  $("#edGrid").classList.toggle("no-bonus", getEdMode() !== "league");
+  edRows.forEach((_, ri) => updateRowAvg(ri));
+}
+document.querySelectorAll('input[name="edMode"]').forEach((r) => r.onchange = syncBonusCol);
 
 function drawGrid() {
   const t = $("#edGrid");
-  t.innerHTML = `<thead><tr><th>選手</th>${Array.from({ length: edGames }, (_, i) => `<th>第 ${i + 1} 局</th>`).join("")}<th>均分</th><th></th></tr></thead><tbody>` +
+  t.innerHTML = `<thead><tr><th>選手</th><th class="bonus-col" title="週賽每一局都會加上這個分數">加分</th>${Array.from({ length: edGames }, (_, i) => `<th>第 ${i + 1} 局</th>`).join("")}<th>均分</th><th></th></tr></thead><tbody>` +
     edRows.map((r, ri) => `<tr>
       <td><input class="name" list="playerList" data-r="${ri}" value="${esc(r.name)}" placeholder="姓名"></td>
+      <td class="bonus-col"><input class="bonus-in" inputmode="numeric" data-r="${ri}" value="${esc(r.bonus ?? "")}" placeholder="0"></td>
       ${Array.from({ length: edGames }, (_, gi) => `<td><input class="score" inputmode="numeric" data-r="${ri}" data-g="${gi}" value="${esc(r.scores[gi] ?? "")}"></td>`).join("")}
       <td class="avg" data-r="${ri}"></td>
       <td><button type="button" class="rm" data-rm="${ri}" title="移除">✕</button></td></tr>`).join("") + "</tbody>";
-  t.querySelectorAll("input.name").forEach((i) => i.oninput = () => edRows[i.dataset.r].name = i.value);
+  t.querySelectorAll("input.name").forEach((i) => {
+    i.oninput = () => edRows[i.dataset.r].name = i.value;
+    // 輸入選手名後，若加分是空的，自動帶入他上次週賽的加分
+    i.onchange = () => {
+      const r = edRows[i.dataset.r], b = lastBonus(i.value.trim());
+      if (!r.bonus && b !== "") { r.bonus = String(b); t.querySelector(`input.bonus-in[data-r="${i.dataset.r}"]`).value = r.bonus; updateRowAvg(+i.dataset.r); }
+    };
+  });
+  t.querySelectorAll("input.bonus-in").forEach((i) => i.oninput = () => {
+    edRows[i.dataset.r].bonus = i.value.trim();
+    updateRowAvg(+i.dataset.r);
+  });
   t.querySelectorAll("input.score").forEach((i) => i.oninput = () => {
     edRows[i.dataset.r].scores[i.dataset.g] = i.value.trim();
     updateRowAvg(+i.dataset.r);
   });
   t.querySelectorAll("[data-rm]").forEach((b) => b.onclick = () => { edRows.splice(+b.dataset.rm, 1); drawGrid(); });
   edRows.forEach((_, ri) => updateRowAvg(ri));
+}
+
+function parseBonus(s) {
+  s = String(s).trim();
+  if (s === "") return 0;
+  if (!/^\+?\d+$/.test(s)) return NaN;
+  const n = Number(s.replace("+", ""));
+  return n <= 300 ? n : NaN;
 }
 
 function parseScore(s) {
@@ -524,10 +564,14 @@ function updateRowAvg(ri) {
     i.classList.toggle("invalid", Number.isNaN(v));
     if (typeof v === "number" && !isNaN(v)) vals.push(v);
   });
-  $(`#edGrid td.avg[data-r="${ri}"]`).textContent = vals.length ? fmt(sum(vals) / vals.length) : "—";
+  const bi = $(`#edGrid input.bonus-in[data-r="${ri}"]`);
+  const b = parseBonus(r.bonus ?? "");
+  if (bi) bi.classList.toggle("invalid", Number.isNaN(b));
+  const avg = vals.length ? sum(vals) / vals.length : null;
+  $(`#edGrid td.avg[data-r="${ri}"]`).textContent = avg == null ? "—" : getEdMode() === "league" && b > 0 ? `${fmt(avg)} → ${fmt(avg + b)}` : fmt(avg);
 }
 
-$("#edAddPlayer").onclick = () => { edRows.push({ name: "", scores: [] }); drawGrid(); $(`#edGrid input.name[data-r="${edRows.length - 1}"]`).focus(); };
+$("#edAddPlayer").onclick = () => { edRows.push({ name: "", bonus: "", scores: [] }); drawGrid(); $(`#edGrid input.name[data-r="${edRows.length - 1}"]`).focus(); };
 $("#edAddGame").onclick = () => { edGames++; drawGrid(); };
 $("#edRemoveGame").onclick = () => {
   if (edGames <= 1) return;
@@ -547,7 +591,8 @@ $("#editorForm").onsubmit = async (e) => {
   const err = (m) => { $("#edError").textContent = m; };
   const date = $("#edDate").value;
   if (!date) return err("請選擇日期。");
-  const scores = {};
+  const scores = {}, bonus = {};
+  const mode = getEdMode();
   for (const r of edRows) {
     const name = r.name.trim();
     const arr = Array.from({ length: edGames }, (_, i) => parseScore((r.scores[i] ?? "").trim()));
@@ -559,13 +604,17 @@ $("#editorForm").onsubmit = async (e) => {
     if (scores[name]) return err(`選手「${name}」重複了。`);
     while (arr.length && arr[arr.length - 1] === null) arr.pop();
     scores[name] = arr;
+    if (mode === "league") {
+      const b = parseBonus(r.bonus ?? "");
+      if (Number.isNaN(b)) return err(`「${name}」的加分不正確（須為 0–300 的整數）。`);
+      if (b) bonus[name] = b;
+    }
   }
   if (!Object.keys(scores).length) return err("至少要輸入一位選手的分數。");
-  const mode = getEdMode();
   const old = editingIndex >= 0 ? data.sessions[editingIndex] : null;
-  const dup = allSessions.some((s) => s.date === date && s.mode === mode && s !== old);
+  const dup = allSessions.some((s) => s.date === date && s.mode === mode && (!old || keyOf(s) !== keyOf(old)));
   if (dup && !confirm(`${date} 已有「${MODES[mode]}」紀錄，要覆蓋嗎？`)) return;
-  const session = { date, mode, note: $("#edNote").value.trim(), scores };
+  const session = { date, mode, note: $("#edNote").value.trim(), scores, bonus };
   // 編輯時改了日期或類型：新資料寫入後，刪掉舊的那筆
   const deletes = old && keyOf(old) !== keyOf(session) ? [{ date: old.date, mode: old.mode }] : [];
   if (await persist([session], deletes)) $("#editor").close();
@@ -613,7 +662,11 @@ $("#playersForm").onsubmit = async (e) => {
   // 只更新有出現被改名選手的日期
   const affected = allSessions
     .filter((s) => Object.keys(s.scores).some((n) => map[n] && map[n] !== n))
-    .map((s) => ({ ...s, scores: Object.fromEntries(Object.entries(s.scores).map(([n, a]) => [map[n] ?? n, a])) }));
+    .map((s) => ({
+      ...s,
+      scores: Object.fromEntries(Object.entries(s.scores).map(([n, a]) => [map[n] ?? n, a])),
+      bonus: Object.fromEntries(Object.entries(s.bonus).map(([n, b]) => [map[n] ?? n, b])),
+    }));
   if (await persist(affected)) $("#players").close();
 };
 
