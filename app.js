@@ -165,11 +165,31 @@ function renderModeTabs() {
 const bonusOf = (s, n) => (s.mode === "league" ? s.bonus[n] || 0 : 0);
 // 選手最近一次週賽的加分（新增紀錄時自動帶入）
 // 某場紀錄的名次：週賽依加分後總分，個人依均分；回傳 Map(選手 → { place, people, hcp })
+// 週賽排名：先比加分後總分，同分再比最高一局、第二高一局……（皆含加分）；全部相同才並列
+// 個人紀錄：依均分排名
+function rankKey(s, n) {
+  const g = valid(s.scores[n]);
+  if (s.mode !== "league") return [sum(g) / g.length];
+  const b = bonusOf(s, n);
+  const games = g.map((v) => v + b).sort((x, y) => y - x);
+  return [sum(games), ...games];
+}
+function cmpKey(a, b) {  // 由大到小；局數較少的一方缺少的局視為較小
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const x = a[i] ?? -Infinity, y = b[i] ?? -Infinity;
+    if (x !== y) return y - x;
+  }
+  return 0;
+}
 function placesOf(s) {
-  const rows = Object.entries(s.scores).map(([n, a]) => ({ n, g: valid(a) })).filter((r) => r.g.length)
-    .map((r) => ({ n: r.n, key: s.mode === "league" ? sum(r.g) + bonusOf(s, r.n) * r.g.length : sum(r.g) / r.g.length }));
-  const sorted = rows.map((r) => r.key).sort((x, y) => y - x);
-  return new Map(rows.map((r) => [r.n, { place: sorted.indexOf(r.key) + 1, people: rows.length, hcp: r.key }]));
+  const rows = Object.entries(s.scores).filter(([, a]) => valid(a).length).map(([n]) => ({ n, key: rankKey(s, n) }));
+  rows.sort((p, q) => cmpKey(p.key, q.key));
+  const res = new Map();
+  rows.forEach((r, i) => {
+    const place = i > 0 && cmpKey(rows[i - 1].key, r.key) === 0 ? res.get(rows[i - 1].n).place : i + 1;
+    res.set(r.n, { place, people: rows.length, order: i });
+  });
+  return res;
 }
 const lastBonus = (n) => allSessions.find((s) => s.mode === "league" && n in s.scores)?.bonus[n] ?? "";
 const modeTag = (m) => `<span class="mode-tag ${m}">${MODES[m]}</span>`;
@@ -378,7 +398,7 @@ function sessionHtml(s, idx) {
   const rows = players.map(([n, a]) => ({ n, a, g: valid(a) }))
     .map((r) => ({ ...r, tot: sum(r.g), avg: sum(r.g) / r.g.length, b: bonusOf(s, r.n), pl: places.get(r.n) }))
     .map((r) => ({ ...r, hcp: r.tot + r.b * r.g.length }))
-    .sort((p, q) => (league ? q.hcp - p.hcp : q.avg - p.avg));
+    .sort((p, q) => (league ? p.pl.order - q.pl.order : q.avg - p.avg));
   const bestAvg = Math.max(...rows.map((r) => r.avg));
   const gameHigh = Array.from({ length: nGames }, (_, i) => Math.max(...valid(rows.map((r) => r.a[i]))));
   const games = Array.from({ length: nGames }, (_, i) => i);
@@ -400,7 +420,7 @@ function sessionHtml(s, idx) {
   }).join("");
   const foot = `<tfoot><tr>${league ? "<td></td>" : ""}<td>各局均分</td>${league ? "<td></td>" : ""}${gameAvgs}<td>${sum(dayAll)}</td><td>${fmt(sum(dayAll) / dayAll.length)}</td>${league ? "<td></td>" : ""}</tr></tfoot>`;
   return `<div class="session">
-    <div class="session-head"><h3>${esc(s.date)}</h3>${modeTag(s.mode)}<span class="meta">${esc(s.note)}${s.note ? "・" : ""}${rows.length} 人・${dayAll.length} 局${league ? "・依加分後總分排名" : ""}</span>
+    <div class="session-head"><h3>${esc(s.date)}</h3>${modeTag(s.mode)}<span class="meta">${esc(s.note)}${s.note ? "・" : ""}${rows.length} 人・${dayAll.length} 局${league ? '・<span title="同分時依序比較最高一局、第二高一局……（皆含加分）">依加分後總分排名，同分比最高局</span>' : ""}</span>
     <button class="edit-only" data-edit="${idx}">編輯</button></div>
     <div class="table-wrap"><table class="${league ? "league-table" : ""}"><thead>${head}</thead><tbody>${body}</tbody>${foot}</table></div></div>`;
 }
