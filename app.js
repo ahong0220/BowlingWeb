@@ -382,7 +382,7 @@ function sessionHtml(s, idx) {
   const bestAvg = Math.max(...rows.map((r) => r.avg));
   const gameHigh = Array.from({ length: nGames }, (_, i) => Math.max(...valid(rows.map((r) => r.a[i]))));
   const games = Array.from({ length: nGames }, (_, i) => i);
-  const head = `<tr>${league ? "<th>名次</th>" : ""}<th>選手</th>${league ? "<th>加分</th>" : ""}${games.map((i) => `<th>第 ${i + 1} 局</th>`).join("")}<th>總分</th><th>均分</th>${league ? '<th class="hcp-h">加分後總分</th>' : ""}</tr>`;
+  const head = `<tr>${league ? "<th>名次</th>" : ""}<th>選手</th>${league ? "<th>加分</th>" : ""}${games.map((i) => `<th>第 ${i + 1} 局</th>`).join("")}<th>總分</th><th>均分</th>${league ? '<th class="hcp-h">加分後 總分／均分</th>' : ""}</tr>`;
   const body = rows.map((r) => `<tr class="${league && r.pl.place === 1 ? "top1" : ""}">
     ${league ? `<td>${medal(r.pl.place - 1)}</td>` : ""}
     <td>${plink(r.n)}</td>
@@ -393,7 +393,7 @@ function sessionHtml(s, idx) {
       return `<td class="${cls}">${typeof v === "number" ? v : "—"}</td>`;
     }).join("")}
     <td>${r.tot}</td><td class="${r.avg === bestAvg ? "best" : "strong"}">${fmt(r.avg)}</td>
-    ${league ? `<td class="hcp ${r.pl.place === 1 ? "best" : ""}" title="${r.tot} ＋ 加分 ${r.b} × ${r.g.length} 局">${r.hcp}</td>` : ""}</tr>`).join("");
+    ${league ? `<td class="hcp ${r.pl.place === 1 ? "first" : ""}" title="總分 ${r.tot} ＋ 加分 ${r.b} × ${r.g.length} 局"><b>${r.hcp}</b><span class="sep">／</span>${fmt(r.hcp / r.g.length)}</td>` : ""}</tr>`).join("");
   const gameAvgs = games.map((i) => {
     const col = valid(rows.map((r) => r.a[i]));
     return `<td>${col.length ? fmt(sum(col) / col.length) : "—"}</td>`;

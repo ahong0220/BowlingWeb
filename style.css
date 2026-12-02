@@ -334,7 +334,9 @@ body.busy dialog button { pointer-events: none; opacity: .6; }
 .grid input.bonus-in { width: 56px; text-align: right; font-family: var(--num); color: var(--up); }
 #edGrid.no-bonus .bonus-col { display: none; }
 .color-key > span { display: inline-flex; align-items: center; gap: 4px; }
-td.hcp { font-weight: 700; color: var(--text); background: rgba(47,214,123,.07) !important; }
-td.hcp.best { color: var(--gold); text-shadow: var(--amber-glow); }
+td.hcp { font-weight: 600; color: var(--up); background: rgba(47,214,123,.08) !important; }
+td.hcp b { font-weight: 700; font-size: 1.08rem; }
+td.hcp .sep { color: rgba(47,214,123,.5); margin: 0 4px; }
+td.hcp.first { text-shadow: 0 0 14px rgba(47,214,123,.45); }
 th.hcp-h { color: var(--up); }
 .league-table th:nth-child(2), .league-table td:nth-child(2) { text-align: left; }
