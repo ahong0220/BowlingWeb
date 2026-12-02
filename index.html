@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600;700&family=Noto+Sans+TC:wght@300;400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261203h">
+<link rel="stylesheet" href="style.css?v=20261203i">
 </head>
 <body>
 <header>
@@ -63,7 +63,13 @@
         <label><input type="radio" name="edMode" value="league"> 週賽</label>
         <label><input type="radio" name="edMode" value="personal"> 個人</label>
       </fieldset>
-      <label class="grow">地點／備註 <input type="text" id="edNote" placeholder="例如：XX 保齡球館"></label>
+      <div class="grow place-field">
+        <label for="edPlace">地點</label>
+        <div class="place-row">
+          <select id="edPlace"></select>
+          <input type="text" id="edNote" placeholder="輸入新地點名稱" hidden>
+        </div>
+      </div>
     </div>
     <div class="table-wrap"><table id="edGrid" class="grid"></table></div>
     <div class="row">
@@ -130,7 +136,7 @@
 
 <datalist id="playerList"></datalist>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=20261203h"></script>
-<script src="app.js?v=20261203h"></script>
+<script src="config.js?v=20261203i"></script>
+<script src="app.js?v=20261203i"></script>
 </body>
 </html>

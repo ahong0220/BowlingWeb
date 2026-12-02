@@ -548,6 +548,27 @@ async function uploadImage(file, game) {
   return sb.storage.from("photos").getPublicUrl(path).data.publicUrl;
 }
 
+/* ---------- 地點下拉選單 ---------- */
+const NEW_PLACE = "__new_place__";
+// 所有用過的地點，最近用過的排前面
+const knownPlaces = () => [...new Set(allSessions.map((s) => s.note.trim()).filter(Boolean))];
+function fillPlaces(selected) {
+  const list = knownPlaces();
+  if (selected && !list.includes(selected)) list.unshift(selected);
+  $("#edPlace").innerHTML = list.map((p) => `<option value="${esc(p)}">${esc(p)}</option>`).join("") +
+    `<option value="${NEW_PLACE}">＋ 新增地點…</option>`;
+  $("#edPlace").value = selected || list[0] || NEW_PLACE;
+  $("#edNote").value = "";
+  syncPlace();
+}
+function syncPlace() {
+  const isNew = $("#edPlace").value === NEW_PLACE;
+  $("#edNote").hidden = !isNew;
+  if (isNew && $("#editor").open) $("#edNote").focus();
+}
+$("#edPlace").onchange = syncPlace;
+const getPlace = () => ($("#edPlace").value === NEW_PLACE ? $("#edNote").value.trim() : $("#edPlace").value);
+
 /* ---------- 編輯器 ---------- */
 let edRows = [], edGames = 3, edVideos = [], edImages = [];
 
@@ -559,7 +580,7 @@ function openEditor(idx = -1) {
     $("#editorTitle").textContent = `編輯 ${s.date}`;
     $("#edDate").value = s.date;
     setEdMode(s.mode);
-    $("#edNote").value = s.note;
+    fillPlaces(s.note);
     edRows = Object.entries(s.scores).map(([name, a]) => ({ name, bonus: s.bonus[name] ? String(s.bonus[name]) : "", scores: a.map((v) => (v == null ? "" : String(v))) }));
     edVideos = s.videos.map((u) => u || "");
     edImages = s.images.map((u) => u || "");
@@ -569,7 +590,7 @@ function openEditor(idx = -1) {
     $("#editorTitle").textContent = "新增一日紀錄";
     $("#edDate").value = new Date().toLocaleDateString("sv-SE");
     setEdMode(viewMode === "personal" ? "personal" : "league");
-    $("#edNote").value = data.sessions[0]?.note || "";
+    fillPlaces(allSessions[0]?.note || "");
     // 預設帶入上一次出席的選手
     const last = data.sessions[0] ? Object.keys(data.sessions[0].scores) : [];
     edRows = (last.length ? last : ["", ""]).map((name) => ({ name, bonus: name ? String(lastBonus(name)) : "", scores: [] }));
@@ -731,7 +752,7 @@ $("#editorForm").onsubmit = async (e) => {
   if ($("#edVideos .img-up.loading")) return err("圖片還在上傳中，請稍候再儲存。");
   const images = Array.from({ length: edGames }, (_, i) => safeUrl(edImages[i] || "") || null);
   while (images.length && images[images.length - 1] === null) images.pop();
-  const session = { date, mode, note: $("#edNote").value.trim(), scores, bonus, videos, images };
+  const session = { date, mode, note: getPlace(), scores, bonus, videos, images };
   // 編輯時改了日期或類型：新資料寫入後，刪掉舊的那筆
   const deletes = old && keyOf(old) !== keyOf(session) ? [{ date: old.date, mode: old.mode }] : [];
   if (await persist([session], deletes)) $("#editor").close();
