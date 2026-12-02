@@ -201,7 +201,7 @@ function monthHtml(m, list, avgOf, olderMonths) {
   });
   const rows = [...map.values()].map((p) => ({
     ...p, total: sum(p.games), avg: sum(p.games) / p.games.length,
-    high: Math.max(...p.games), low: Math.min(...p.games), over200: p.games.filter((x) => x >= 200).length,
+    high: Math.max(...p.games), over200: p.games.filter((x) => x >= 200).length,
   })).sort((a, b) => b.avg - a.avg);
   const all = rows.flatMap((r) => r.games);
   const bestAvg = rows[0]?.avg;
@@ -211,11 +211,11 @@ function monthHtml(m, list, avgOf, olderMonths) {
   const improved = rows.filter((r) => r.cmp.diff > 0).sort((a, b) => b.cmp.diff - a.cmp.diff)[0];
   const badge = improved ? `<span class="badge">🏅 本月進步最多：${plink(improved.name)} ↑ ${fmt(improved.cmp.diff)}</span>` : "";
   const table = `<table>
-    <thead><tr><th>#</th><th>選手</th><th>${+m.slice(5)} 月均分</th><th>較上月</th><th>${+m.slice(5)} 月總分</th><th>局數</th><th>出席日數</th><th>最高局</th><th>最低局</th><th>單日最高總分</th><th>200+ 局數</th></tr></thead>
+    <thead><tr><th>#</th><th>選手</th><th>${+m.slice(5)} 月均分</th><th>較上月</th><th>${+m.slice(5)} 月總分</th><th>局數</th><th>出席日數</th><th>最高局</th><th>單日最高總分</th><th>200+ 局數</th></tr></thead>
     <tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td style="text-align:left">${plink(r.name)}</td>
       <td class="${r.avg === bestAvg ? "best" : "strong"}">${fmt(r.avg)}</td><td>${r.cmp.html}</td><td>${r.total}</td><td>${r.games.length}</td><td>${r.days}</td>
-      <td class="${r.high === monthHigh ? "best" : ""}">${r.high}</td><td>${r.low}</td><td>${r.bestSeries}</td><td>${r.over200}</td></tr>`).join("")}</tbody>
-    <tfoot><tr><td></td><td style="text-align:left">全體</td><td>${fmt(sum(all) / all.length)}</td><td>${allCmp.html}</td><td>${sum(all)}</td><td>${all.length}</td><td>${list.length}</td><td>${monthHigh}</td><td>${Math.min(...all)}</td><td></td><td>${all.filter((x) => x >= 200).length}</td></tr></tfoot>
+      <td class="${r.high === monthHigh ? "best" : ""}">${r.high}</td><td>${r.bestSeries}</td><td>${r.over200}</td></tr>`).join("")}</tbody>
+    <tfoot><tr><td></td><td style="text-align:left">全體</td><td>${fmt(sum(all) / all.length)}</td><td>${allCmp.html}</td><td>${sum(all)}</td><td>${all.length}</td><td>${list.length}</td><td>${monthHigh}</td><td></td><td>${all.filter((x) => x >= 200).length}</td></tr></tfoot>
   </table>`;
   return `<section class="month">
     <div class="month-head"><h2>${label}</h2>${badge}</div>
