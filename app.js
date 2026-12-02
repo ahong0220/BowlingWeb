@@ -136,6 +136,7 @@ const openMonths = new Set(); // 使用者展開的月份（重新繪製時保�
 
 function renderMonths() {
   const el = $("#months");
+  if (!el) return;
   if (!data.sessions.length) { el.innerHTML = `<div class="table-wrap"><div class="empty">尚無紀錄，按「新增一日紀錄」開始。</div></div>`; return; }
   // 依月份分組（data.sessions 已由新到舊排序）
   const groups = new Map();
