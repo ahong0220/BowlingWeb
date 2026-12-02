@@ -108,7 +108,7 @@ function renderSummary(stats) {
 
 const COLS = [
   ["name", "選手"], ["avg", "生涯均分"], ["recent", "近 3 次均分"], ["count", "局數"], ["days", "出席日數"],
-  ["total", "總分"], ["high", "最高局"], ["low", "最低局"], ["bestSeries", "單日最高總分"], ["over200", "200+ 局數"],
+  ["total", "生涯總分"], ["high", "最高局"], ["low", "最低局"], ["bestSeries", "單日最高總分"], ["over200", "200+ 局數"],
 ];
 
 function renderRanking(stats) {
@@ -161,11 +161,11 @@ function renderMonthly(stats) {
     const avg = sum(g) / g.length;
     return `<td class="${avg === best ? "best" : ""}" title="${g.length} 局，總分 ${sum(g)}">${fmt(avg)}</td>`;
   };
-  const head = `<thead><tr><th>選手</th><th>生涯均分</th>${keys.map((m) => `<th>${monthLabel(m)}</th>`).join("")}</tr></thead>`;
-  const body = players.map((p) => `<tr><td>${esc(p.name)}</td><td class="strong">${fmt(p.avg)}</td>${keys.map((m) => cell(months.get(m).get(p.name), bestOf[m])).join("")}</tr>`).join("");
+  const head = `<thead><tr><th>選手</th><th>生涯均分</th><th>生涯總分</th>${keys.map((m) => `<th>${monthLabel(m)}</th>`).join("")}</tr></thead>`;
+  const body = players.map((p) => `<tr><td>${esc(p.name)}</td><td class="strong">${fmt(p.avg)}</td><td>${p.total}</td>${keys.map((m) => cell(months.get(m).get(p.name), bestOf[m])).join("")}</tr>`).join("");
   const all = (m) => [...months.get(m).values()].flat();
   const allGames = data.sessions.flatMap((s) => Object.values(s.scores).flatMap(valid));
-  const foot = `<tfoot><tr><td>全體</td><td>${fmt(sum(allGames) / allGames.length)}</td>${keys.map((m) => { const g = all(m); return `<td title="${g.length} 局">${fmt(sum(g) / g.length)}</td>`; }).join("")}</tr></tfoot>`;
+  const foot = `<tfoot><tr><td>全體</td><td>${fmt(sum(allGames) / allGames.length)}</td><td>${sum(allGames)}</td>${keys.map((m) => { const g = all(m); return `<td title="${g.length} 局">${fmt(sum(g) / g.length)}</td>`; }).join("")}</tr></tfoot>`;
   t.innerHTML = head + `<tbody>${body}</tbody>` + foot;
 }
 
@@ -313,10 +313,10 @@ function openPlayers() {
   if (!stats.length) return alert("目前沒有選手。");
   plNames = stats.map((p) => p.name);
   $("#plError").textContent = "";
-  $("#plGrid").innerHTML = `<thead><tr><th>目前姓名</th><th>新姓名</th><th>局數</th><th>生涯均分</th></tr></thead><tbody>` +
+  $("#plGrid").innerHTML = `<thead><tr><th>目前姓名</th><th>新姓名</th><th>局數</th><th>生涯均分</th><th>生涯總分</th></tr></thead><tbody>` +
     stats.map((p, i) => `<tr><td>${esc(p.name)}</td>
       <td><input class="name" data-i="${i}" value="${esc(p.name)}"></td>
-      <td>${p.count}</td><td>${fmt(p.avg)}</td></tr>`).join("") + "</tbody>";
+      <td>${p.count}</td><td>${fmt(p.avg)}</td><td>${p.total}</td></tr>`).join("") + "</tbody>";
   $("#players").showModal();
 }
 
