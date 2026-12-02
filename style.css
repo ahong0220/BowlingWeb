@@ -282,3 +282,19 @@ body.busy dialog button { pointer-events: none; opacity: .6; }
   .month-head { margin-top: 56px; }
   dialog { padding: 20px; border-radius: 20px; }
 }
+
+/* YouTube 連結 */
+.hero-side { display: flex; flex-direction: column; align-items: flex-end; gap: 12px; }
+.yt {
+  display: inline-flex; align-items: center; gap: 8px; text-decoration: none;
+  color: var(--muted); font: 500 .85rem var(--num);
+  padding: 6px 12px 6px 8px; border: 1px solid var(--line-2); border-radius: 999px;
+  transition: color .15s, border-color .15s, background .15s;
+}
+.yt svg { width: 24px; height: 17px; display: block; }
+.yt:hover { color: var(--text); border-color: rgba(255,255,255,.3); background: var(--glass-2); }
+@media (max-width: 600px) {
+  .hero-side { gap: 8px; }
+  .yt span { display: none; }
+  .yt { padding: 6px 8px; }
+}
