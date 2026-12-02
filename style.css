@@ -61,7 +61,7 @@ button.danger { color: var(--danger); }
 .table-wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 th, td { padding: 8px 12px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
-th:first-child, td:first-child, #ranking th:nth-child(2), .month th:nth-child(2) { text-align: left; }
+th:first-child, td:first-child, #ranking th:nth-child(2), .month > .table-wrap th:nth-child(2) { text-align: left; }
 th { color: var(--muted); font-weight: 600; font-size: .85rem; background: var(--card); }
 th.sortable { cursor: pointer; user-select: none; }
 th.sorted { color: var(--accent); }
