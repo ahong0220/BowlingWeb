@@ -114,7 +114,7 @@ function renderSummary(stats) {
 
 const COLS = [
   ["name", "選手"], ["avg", "生涯均分"], ["recent", "近 3 次均分"], ["count", "局數"], ["days", "出席日數"],
-  ["total", "生涯總分"], ["high", "最高局"], ["low", "最低局"], ["bestSeries", "單日最高總分"], ["over200", "200+ 局數"],
+  ["total", "生涯總分"], ["high", "最高局"], ["bestSeries", "單日最高總分"], ["over200", "200+ 局數"],
 ];
 
 function renderRanking(stats) {
@@ -131,7 +131,7 @@ function renderRanking(stats) {
       <td style="text-align:left">${plink(p.name)}</td>
       <td class="${p.avg === best ? "best" : "strong"}">${fmt(p.avg)}</td>
       <td>${fmt(p.recent)}</td><td>${p.count}</td><td>${p.days}</td><td>${p.total}</td>
-      <td>${p.high}</td><td>${p.low}</td><td>${p.bestSeries}</td><td>${p.over200}</td></tr>`).join("") + "</tbody>";
+      <td>${p.high}</td><td>${p.bestSeries}</td><td>${p.over200}</td></tr>`).join("") + "</tbody>";
   t.querySelectorAll("th.sortable").forEach((th) => th.onclick = () => {
     const k = th.dataset.k;
     if (k === sortKey) sortDir = -sortDir; else { sortKey = k; sortDir = k === "name" ? 1 : -1; }
