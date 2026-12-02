@@ -119,8 +119,8 @@ function renderSummary() {
   const names = (list) => list.map((x) => plink(x.n)).join("、");
   const who = (list) => list.map((x) => `${x.n}・${x.d}`).join("；");
   const cards = [
-    [`${mm}總分王`, names(totalKing), `${mm}總分 ${totalKing[0].v}`],
     [`${mm}單日最高總分`, series[0].v, who(series)],
+    [`${mm}總分王`, names(totalKing), `${mm}總分 ${totalKing[0].v}`],
     [`${mm}最高單局`, high[0].v, who(high)],
     [`${mm}均分王`, names(avgKing), `${mm}均分 ${fmt(avgKing[0].v)}`],
   ];
