@@ -67,7 +67,6 @@ function playerStats() {
   });
   return [...map.values()].map((p) => {
     const total = sum(p.games);
-    const recent = p.daily.slice(-3);
     return {
       name: p.name,
       days: p.days,
@@ -77,7 +76,6 @@ function playerStats() {
       high: Math.max(...p.games),
       low: Math.min(...p.games),
       bestSeries: p.bestSeries,
-      recent: sum(recent.map((r) => r.avg)) / recent.length,
       over200: p.games.filter((x) => x >= 200).length,
       daily: p.daily,
     };
@@ -316,7 +314,6 @@ function openPlayer(name) {
   const cards = [
     ["生涯均分", fmt(p.avg), `排名 ${rank} / ${stats.length}`],
     ["生涯總分", p.total, `${p.count} 局・${p.days} 天`],
-    ["近 3 次均分", fmt(p.recent), ""],
     ["最高局", p.high, highDate],
     ["單日最高總分", p.bestSeries, seriesDate],
     ["200+ 局數", p.over200, p.count ? `占 ${fmt((p.over200 / p.count) * 100)}%` : ""],
