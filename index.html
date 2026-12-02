@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>保齡球分數統計</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <h1>🎳 保齡球分數統計</h1>
+  <div class="toolbar">
+    <button id="btnNew" class="primary">＋ 新增一日紀錄</button>
+    <button id="btnExport">匯出 data.json</button>
+    <label class="btn">匯入 JSON<input type="file" id="fileImport" accept=".json,application/json" hidden></label>
+    <button id="btnReset" title="捨棄瀏覽器內的修改，改用網站上的 data.json">還原為網站資料</button>
+  </div>
+  <p id="localNotice" class="notice" hidden>
+    目前顯示的是瀏覽器內的修改（尚未發佈）。要讓所有人看到，請「匯出 data.json」並取代 repo 中的檔案後推上 GitHub。
+  </p>
+</header>
+
+<main>
+  <section id="summary" class="cards"></section>
+
+  <section>
+    <h2>選手排行</h2>
+    <div class="table-wrap"><table id="ranking"></table></div>
+  </section>
+
+  <section>
+    <h2>每日均分走勢</h2>
+    <div id="chart" class="chart"></div>
+  </section>
+
+  <section>
+    <h2>每日紀錄</h2>
+    <div id="sessions"></div>
+  </section>
+</main>
+
+<dialog id="editor">
+  <form method="dialog" id="editorForm">
+    <h2 id="editorTitle">新增一日紀錄</h2>
+    <div class="row">
+      <label>日期 <input type="date" id="edDate" required></label>
+      <label class="grow">地點／備註 <input type="text" id="edNote" placeholder="例如：XX 保齡球館"></label>
+    </div>
+    <div class="table-wrap"><table id="edGrid" class="grid"></table></div>
+    <div class="row">
+      <button type="button" id="edAddPlayer">＋ 選手</button>
+      <button type="button" id="edAddGame">＋ 一局</button>
+      <button type="button" id="edRemoveGame">－ 一局</button>
+    </div>
+    <p class="hint">分數範圍 0–300，沒打的局留空即可。</p>
+    <p id="edError" class="error"></p>
+    <div class="row end">
+      <button type="button" id="edDelete" class="danger">刪除此日</button>
+      <span class="grow"></span>
+      <button type="button" id="edCancel">取消</button>
+      <button type="submit" class="primary">儲存</button>
+    </div>
+  </form>
+</dialog>
+
+<datalist id="playerList"></datalist>
+<script src="app.js"></script>
+</body>
+</html>
