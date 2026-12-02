@@ -83,3 +83,34 @@ create policy "編輯者可修改圖片" on storage.objects for update to authen
   using (bucket_id = 'photos' and public.is_editor()) with check (bucket_id = 'photos' and public.is_editor());
 create policy "編輯者可刪除圖片" on storage.objects for delete to authenticated
   using (bucket_id = 'photos' and public.is_editor());
+
+-- 地點清單（見 migrate-006-places.sql）
+create table if not exists public.places (
+  name       text primary key check (length(trim(name)) > 0),
+  created_at timestamptz not null default now()
+);
+
+alter table public.places enable row level security;
+grant select on public.places to anon, authenticated;
+grant insert, update, delete on public.places to authenticated;
+
+drop policy if exists "任何人可讀地點" on public.places;
+drop policy if exists "編輯者可新增地點" on public.places;
+drop policy if exists "編輯者可修改地點" on public.places;
+drop policy if exists "編輯者可刪除地點" on public.places;
+create policy "任何人可讀地點"   on public.places for select to anon, authenticated using (true);
+create policy "編輯者可新增地點" on public.places for insert to authenticated with check (public.is_editor());
+create policy "編輯者可修改地點" on public.places for update to authenticated using (public.is_editor()) with check (public.is_editor());
+create policy "編輯者可刪除地點" on public.places for delete to authenticated using (public.is_editor());
+
+-- 把現有紀錄用過的地點先放進清單
+insert into public.places (name)
+select distinct trim(note) from public.sessions where trim(note) <> ''
+on conflict (name) do nothing;
+
+-- 即時更新
+do $$
+begin
+  alter publication supabase_realtime add table public.places;
+exception when duplicate_object then null;
+end $$;

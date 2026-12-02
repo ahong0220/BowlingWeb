@@ -350,3 +350,67 @@ select {
 }
 select:focus { outline: 2px solid var(--volt); outline-offset: -1px; }
 select option { background: #1c1c1e; color: var(--text); }
+
+/* 選手／地點管理 */
+.mg-title { font-size: 1.05rem; font-weight: 600; margin: 26px 0 4px; }
+.plc-list { display: flex; flex-direction: column; gap: 8px; margin: 10px 0 12px; }
+.plc-row { display: flex; align-items: center; gap: 10px; }
+.plc-row .plc-in { flex: 1 1 auto; }
+.plc-count { color: var(--muted); font-size: .85rem; white-space: nowrap; min-width: 4.5em; text-align: right; }
+.plc-del { padding: 6px 14px; font-size: .85rem; color: var(--red); border-color: rgba(255,69,58,.35); }
+.plc-row.del .plc-in { text-decoration: line-through; opacity: .5; }
+.plc-row.del .plc-del { color: var(--text); border-color: var(--line-2); }
+
+/* ---------- 手機版 ---------- */
+@media (max-width: 600px) {
+  /* 對話框改成全螢幕，儲存按鈕固定在底部 */
+  dialog:not(.img-dialog):not(.small-dialog) {
+    width: 100vw; max-width: 100vw; height: 100dvh; max-height: 100dvh; margin: 0;
+    border: 0; border-radius: 0; padding: 18px 16px 0; overflow-y: auto; overscroll-behavior: contain;
+  }
+  dialog h2 { font-size: 1.35rem; }
+  dialog .row.end {
+    position: sticky; bottom: 0; z-index: 2; margin: 20px -16px 0;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+    background: rgba(22,22,24,.97); border-top: 1px solid var(--line);
+  }
+  dialog .row.end button { flex: 1 1 0; padding: 12px; font-size: 1rem; }
+  dialog .row.end .grow { display: none; }
+  #edDelete { flex: 0 0 auto !important; }
+
+  /* 日期／類型／地點各佔一行 */
+  #editor .row:first-of-type > label, #editor .place-field { flex: 1 1 100%; }
+  #editor input[type="date"] { width: 100%; min-height: 46px; }
+  .mode-pick label { padding: 8px 0; }
+  .place-row select, .place-row input { flex-basis: 100%; min-height: 46px; }
+
+  /* 分數表：每位選手一張卡片，分數格排成一列 */
+  #editor .table-wrap { background: transparent; border: 0; border-radius: 0; overflow: visible; backdrop-filter: none; -webkit-backdrop-filter: none; }
+  #edGrid, #edGrid tbody { display: block; }
+  #edGrid thead { display: none; }
+  #edGrid tr {
+    display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px;
+    padding: 12px; margin-bottom: 10px; border: 1px solid var(--line); border-radius: 16px; background: var(--glass);
+  }
+  #edGrid tr:hover td { background: none; }
+  #edGrid td { display: block; padding: 0; border: 0; text-align: left; font-size: .9rem; }
+  #edGrid td.nm { grid-column: 1 / 5; grid-row: 1; }
+  #edGrid td.rmc { grid-column: 5; grid-row: 1; display: flex; justify-content: flex-end; align-items: center; }
+  #edGrid td[data-l]::before { content: attr(data-l); display: block; color: var(--muted); font-size: .72rem; margin-bottom: 3px; }
+  #edGrid td.avg { grid-column: 1 / -1; display: flex; justify-content: space-between; align-items: baseline; padding-top: 6px; border-top: 1px solid var(--line); font-family: var(--num); font-weight: 500; }
+  #edGrid td.avg::before { margin: 0; }
+  #edGrid input.name { width: 100%; min-height: 46px; font-weight: 500; }
+  #edGrid input.score, #edGrid input.bonus-in { width: 100%; min-height: 48px; font-size: 18px; text-align: center; padding: 6px 2px; }
+  #edGrid .rm { width: 44px; height: 44px; font-size: 1.1rem; }
+  #editor .row:not(.end) > button { flex: 1 1 0; padding: 12px 8px; }
+
+  /* 管理視窗 */
+  #plGrid input.name { width: 100%; min-width: 100px; }
+  .plc-row input { min-height: 44px; }
+
+  /* 首頁：新增紀錄按鈕浮在右下角 */
+  .toolbar #btnNew {
+    position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); z-index: 5;
+    padding: 14px 22px; font-size: 1rem; box-shadow: 0 10px 30px rgba(0,0,0,.5);
+  }
+}

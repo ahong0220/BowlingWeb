@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600;700&family=Noto+Sans+TC:wght@300;400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261203i">
+<link rel="stylesheet" href="style.css?v=20261203j">
 </head>
 <body>
 <header>
@@ -34,7 +34,7 @@
   </div>
   <div class="toolbar edit-only">
     <button id="btnNew" class="primary">＋ 新增一日紀錄</button>
-    <button id="btnPlayers">選手管理</button>
+    <button id="btnPlayers">選手／地點管理</button>
     <button id="btnExport" title="下載目前所有資料作為備份">匯出備份</button>
     <label class="btn" title="上傳 JSON，同日期的紀錄會被覆蓋">匯入 JSON<input type="file" id="fileImport" accept=".json,application/json" hidden></label>
   </div>
@@ -94,9 +94,14 @@
 
 <dialog id="players">
   <form method="dialog" id="playersForm">
-    <h2>選手管理</h2>
+    <h2>選手／地點管理</h2>
+    <h3 class="mg-title">選手</h3>
     <p class="hint">修改姓名後按「儲存」，所有日期的紀錄都會一起更新。改成另一位已存在的選手名稱，會把兩人的紀錄合併。</p>
     <div class="table-wrap"><table id="plGrid" class="grid"></table></div>
+    <h3 class="mg-title">地點</h3>
+    <p class="hint">這裡的地點會出現在編輯視窗的下拉選單。改名會一起更新用到它的紀錄；刪除只會從選單移除，舊紀錄仍保留原本的地點名稱。</p>
+    <div id="plcList" class="plc-list"></div>
+    <button type="button" id="plcAdd">＋ 新增地點</button>
     <p id="plError" class="error"></p>
     <div class="row end">
       <span class="grow"></span>
@@ -136,7 +141,7 @@
 
 <datalist id="playerList"></datalist>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=20261203i"></script>
-<script src="app.js?v=20261203i"></script>
+<script src="config.js?v=20261203j"></script>
+<script src="app.js?v=20261203j"></script>
 </body>
 </html>

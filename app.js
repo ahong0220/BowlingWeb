@@ -46,6 +46,7 @@ async function load() {
     // 即時更新：別人改了資料，這裡自動重新載入
     sb.channel("sessions-changes")
       .on("postgres_changes", { event: "*", schema: "public", table: "sessions" }, () => fetchRemote())
+      .on("postgres_changes", { event: "*", schema: "public", table: "places" }, () => fetchRemote())
       .subscribe((status) => { $("#liveDot").hidden = status !== "SUBSCRIBED"; });
   } else {
     await loadBackup();
@@ -63,6 +64,8 @@ async function fetchRemote() {
   }
   online = true;
   allSessions = normalize({ sessions: rows }).sessions;
+  const pl = await sb.from("places").select("name,created_at");
+  placeList = pl.error ? null : pl.data;
   notice("");
   render();
 }
@@ -550,8 +553,20 @@ async function uploadImage(file, game) {
 
 /* ---------- 地點下拉選單 ---------- */
 const NEW_PLACE = "__new_place__";
-// 所有用過的地點，最近用過的排前面
-const knownPlaces = () => [...new Set(allSessions.map((s) => s.note.trim()).filter(Boolean))];
+let placeList = null; // 線上地點表 [{name, created_at}]；讀不到時為 null，改用紀錄裡出現過的地點
+const lastUsed = (name) => allSessions.find((s) => s.note.trim() === name)?.date || "";
+// 地點清單：最近使用（或最近新增）的排前面
+function knownPlaces() {
+  if (!placeList) return [...new Set(allSessions.map((s) => s.note.trim()).filter(Boolean))];
+  const key = (p) => { const u = lastUsed(p.name), c = (p.created_at || "").slice(0, 10); return u > c ? u : c; };
+  return [...placeList].sort((a, b) => key(b).localeCompare(key(a)) || a.name.localeCompare(b.name, "zh-Hant")).map((p) => p.name);
+}
+// 儲存紀錄時，新地點自動加入清單
+async function ensurePlace(name) {
+  if (!name || !sb || !online || !placeList || placeList.some((p) => p.name === name)) return;
+  const { error } = await sb.from("places").upsert({ name }, { onConflict: "name" });
+  if (error) console.error(error);
+}
 function fillPlaces(selected) {
   const list = knownPlaces();
   if (selected && !list.includes(selected)) list.unshift(selected);
@@ -617,11 +632,11 @@ function drawGrid() {
   const t = $("#edGrid");
   t.innerHTML = `<thead><tr><th>選手</th><th class="bonus-col" title="週賽每一局都會加上這個分數">加分</th>${Array.from({ length: edGames }, (_, i) => `<th>第 ${i + 1} 局</th>`).join("")}<th>均分</th><th></th></tr></thead><tbody>` +
     edRows.map((r, ri) => `<tr>
-      <td><input class="name" list="playerList" data-r="${ri}" value="${esc(r.name)}" placeholder="姓名"></td>
-      <td class="bonus-col"><input class="bonus-in" inputmode="numeric" data-r="${ri}" value="${esc(r.bonus ?? "")}" placeholder="0"></td>
-      ${Array.from({ length: edGames }, (_, gi) => `<td><input class="score" inputmode="numeric" data-r="${ri}" data-g="${gi}" value="${esc(r.scores[gi] ?? "")}"></td>`).join("")}
-      <td class="avg" data-r="${ri}"></td>
-      <td><button type="button" class="rm" data-rm="${ri}" title="移除">✕</button></td></tr>`).join("") + "</tbody>";
+      <td class="nm"><input class="name" list="playerList" data-r="${ri}" value="${esc(r.name)}" placeholder="姓名" enterkeyhint="next"></td>
+      <td class="bonus-col" data-l="加分"><input class="bonus-in" inputmode="numeric" data-r="${ri}" value="${esc(r.bonus ?? "")}" placeholder="0" enterkeyhint="next"></td>
+      ${Array.from({ length: edGames }, (_, gi) => `<td class="sc" data-l="第 ${gi + 1} 局"><input class="score" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next" data-r="${ri}" data-g="${gi}" value="${esc(r.scores[gi] ?? "")}"></td>`).join("")}
+      <td class="avg" data-r="${ri}" data-l="均分"></td>
+      <td class="rmc"><button type="button" class="rm" data-rm="${ri}" title="移除">✕</button></td></tr>`).join("") + "</tbody>";
   t.querySelectorAll("input.name").forEach((i) => {
     i.oninput = () => edRows[i.dataset.r].name = i.value;
     // 輸入選手名後，若加分是空的，自動帶入他上次週賽的加分
@@ -637,7 +652,13 @@ function drawGrid() {
   t.querySelectorAll("input.score").forEach((i) => i.oninput = () => {
     edRows[i.dataset.r].scores[i.dataset.g] = i.value.trim();
     updateRowAvg(+i.dataset.r);
+    // 打滿 3 位數（100–300）自動跳到下一格
+    if (/^\d{3}$/.test(i.value.trim()) && +i.value <= 300) focusNext(i);
   });
+  // 按鍵盤的「下一個／Enter」跳到下一格
+  t.querySelectorAll("input").forEach((i) => i.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); focusNext(i); }
+  }));
   t.querySelectorAll("[data-rm]").forEach((b) => b.onclick = () => { edRows.splice(+b.dataset.rm, 1); drawGrid(); });
   edRows.forEach((_, ri) => updateRowAvg(ri));
   drawVideos();
@@ -667,6 +688,12 @@ function drawVideos() {
     catch (e) { $("#edError").textContent = `第 ${g + 1} 局圖片上傳失敗：${e.message || e}`; }
     drawVideos();
   });
+}
+
+function focusNext(el) {
+  const all = [...$("#edGrid").querySelectorAll("input")].filter((x) => x.offsetParent !== null);
+  const next = all[all.indexOf(el) + 1];
+  if (next) { next.focus(); next.select?.(); }
 }
 
 function parseBonus(s) {
@@ -755,6 +782,7 @@ $("#editorForm").onsubmit = async (e) => {
   const session = { date, mode, note: getPlace(), scores, bonus, videos, images };
   // 編輯時改了日期或類型：新資料寫入後，刪掉舊的那筆
   const deletes = old && keyOf(old) !== keyOf(session) ? [{ date: old.date, mode: old.mode }] : [];
+  await ensurePlace(session.note);
   if (await persist([session], deletes)) $("#editor").close();
 };
 
@@ -770,8 +798,39 @@ function openPlayers() {
     stats.map((p, i) => `<tr><td>${esc(p.name)}</td>
       <td><input class="name" data-i="${i}" value="${esc(p.name)}"></td>
       <td>${p.count}</td><td>${fmt(p.avg)}</td><td>${p.total}</td></tr>`).join("") + "</tbody>";
+  plcRows = knownPlaces().map((name) => ({ orig: name, val: name, del: false }));
+  drawPlaces();
   $("#players").showModal();
 }
+
+let plcRows = [];
+function drawPlaces() {
+  const box = $("#plcList");
+  if (!placeList) {
+    box.innerHTML = `<p class="hint">${online ? "請先在 Supabase 執行地點清單的資料庫更新（migrate-006-places.sql）。" : "目前顯示的是備份資料，無法管理地點。"}</p>`;
+    $("#plcAdd").hidden = true;
+    return;
+  }
+  $("#plcAdd").hidden = false;
+  const count = (n) => allSessions.filter((s) => s.note.trim() === n).length;
+  box.innerHTML = plcRows.length ? plcRows.map((r, i) => `<div class="plc-row${r.del ? " del" : ""}">
+      <input class="plc-in" data-i="${i}" value="${esc(r.val)}" placeholder="地點名稱" ${r.del ? "disabled" : ""}>
+      <span class="plc-count">${r.orig ? `${count(r.orig)} 筆紀錄` : "新地點"}</span>
+      <button type="button" class="plc-del" data-i="${i}">${r.del ? "復原" : "刪除"}</button>
+    </div>`).join("") : `<p class="hint">還沒有任何地點。</p>`;
+  box.querySelectorAll(".plc-in").forEach((i) => i.oninput = () => plcRows[i.dataset.i].val = i.value);
+  box.querySelectorAll(".plc-del").forEach((b) => b.onclick = () => {
+    const r = plcRows[b.dataset.i];
+    if (!r.orig) plcRows.splice(+b.dataset.i, 1); else r.del = !r.del;
+    drawPlaces();
+  });
+}
+$("#plcAdd").onclick = () => {
+  plcRows.push({ orig: null, val: "", del: false });
+  drawPlaces();
+  const ins = $("#plcList").querySelectorAll(".plc-in");
+  ins[ins.length - 1]?.focus();
+};
 
 $("#btnPlayers").onclick = openPlayers;
 $("#plCancel").onclick = () => $("#players").close();
@@ -784,8 +843,23 @@ $("#playersForm").onsubmit = async (e) => {
     if (!nv) return err("姓名不能空白。");
     map[plNames[i.dataset.i]] = nv;
   }
+  // 地點：改名、刪除、新增
+  const placeMap = {}, keep = new Set(), removed = [];
+  if (placeList) {
+    for (const r of plcRows) {
+      const v = r.val.trim();
+      if (r.del) { removed.push(r.orig); continue; }
+      if (!v) { if (r.orig) return err("地點名稱不能空白；不要的地點請按「刪除」。"); continue; }
+      keep.add(v);
+      if (r.orig && r.orig !== v) placeMap[r.orig] = v;
+    }
+    const used = removed.filter((n) => allSessions.some((s) => s.note.trim() === n));
+    if (used.length && !confirm(`「${used.join("」、「")}」有紀錄使用中。刪除只會從下拉選單移除，舊紀錄仍保留原本的地點名稱。確定嗎？`)) return;
+  }
+  const placeDel = placeList ? placeList.map((p) => p.name).filter((n) => !keep.has(n)) : [];
+  const placeAdd = placeList ? [...keep].filter((n) => !placeList.some((p) => p.name === n)) : [];
   const changed = Object.entries(map).filter(([o, n]) => o !== n);
-  if (!changed.length) { $("#players").close(); return; }
+  if (!changed.length && !Object.keys(placeMap).length && !placeDel.length && !placeAdd.length) { $("#players").close(); return; }
   // 檢查合併衝突：同一天兩個舊名對應到同一個新名
   for (const s of allSessions) {
     const seen = {};
@@ -799,12 +873,24 @@ $("#playersForm").onsubmit = async (e) => {
   if (merged && !confirm("有選手會被合併成同一人，確定嗎？")) return;
   // 只更新有出現被改名選手的日期
   const affected = allSessions
-    .filter((s) => Object.keys(s.scores).some((n) => map[n] && map[n] !== n))
+    .filter((s) => Object.keys(s.scores).some((n) => map[n] && map[n] !== n) || placeMap[s.note.trim()])
     .map((s) => ({
       ...s,
+      note: placeMap[s.note.trim()] ?? s.note,
       scores: Object.fromEntries(Object.entries(s.scores).map(([n, a]) => [map[n] ?? n, a])),
       bonus: Object.fromEntries(Object.entries(s.bonus).map(([n, b]) => [map[n] ?? n, b])),
     }));
+  if (placeAdd.length || placeDel.length) {
+    document.body.classList.add("busy");
+    try {
+      if (placeAdd.length) { const { error } = await sb.from("places").upsert(placeAdd.map((name) => ({ name })), { onConflict: "name" }); if (error) throw error; }
+      if (placeDel.length) { const { error } = await sb.from("places").delete().in("name", placeDel); if (error) throw error; }
+    } catch (e) {
+      document.body.classList.remove("busy");
+      return err(`地點儲存失敗：${e.message || e}`);
+    }
+    document.body.classList.remove("busy");
+  }
   if (await persist(affected)) $("#players").close();
 };
 
