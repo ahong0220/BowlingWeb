@@ -88,27 +88,44 @@ function playerStats() {
 function render() {
   $("#localNotice").hidden = !EDIT_MODE || !localStorage.getItem(LS_KEY);
   const stats = playerStats();
-  renderSummary(stats);
+  renderSummary();
   renderRanking(stats);
   renderMonths();
   $("#playerList").innerHTML = stats.map((p) => `<option value="${esc(p.name)}">`).join("");
 }
 
-function renderSummary(stats) {
-  const all = data.sessions.flatMap((s) => Object.values(s.scores).flatMap(valid));
-  let high = null;
-  data.sessions.forEach((s) => Object.entries(s.scores).forEach(([n, arr]) => valid(arr).forEach((v) => {
-    if (!high || v > high.v) high = { v, n, d: s.date };
-  })));
-  const top = [...stats].sort((a, b) => b.avg - a.avg)[0];
+// 最上方卡片：以最近一個有紀錄的月份為準
+function renderSummary() {
+  const el = $("#summary");
+  if (!data.sessions.length) { el.innerHTML = ""; return; }
+  const m = data.sessions[0].date.slice(0, 7); // sessions 由新到舊
+  const mm = `${+m.slice(5)} 月`;
+  const sess = data.sessions.filter((s) => s.date.startsWith(m));
+  const games = new Map();               // 選手 -> 本月所有局
+  let high = [], series = [];            // 最高單局、單日最高總分（同分全列）
+  const best = (list, item) => (!list.length || item.v > list[0].v ? [item] : item.v === list[0].v ? [...list, item] : list);
+  sess.forEach((s) => Object.entries(s.scores).forEach(([n, a]) => {
+    const g = valid(a);
+    if (!g.length) return;
+    games.set(n, (games.get(n) || []).concat(g));
+    series = best(series, { v: sum(g), n, d: s.date });
+    g.forEach((v) => (high = best(high, { v, n, d: s.date })));
+  }));
+  let totalKing = [], avgKing = [];
+  games.forEach((g, n) => {
+    totalKing = best(totalKing, { v: sum(g), n });
+    avgKing = best(avgKing, { v: Math.round((sum(g) / g.length) * 1000) / 1000, n });
+  });
+  const names = (list) => list.map((x) => plink(x.n)).join("、");
+  const who = (list) => list.map((x) => `${x.n}・${x.d}`).join("；");
   const cards = [
-    ["打球日數", data.sessions.length, data.sessions[0] ? `最近：${data.sessions[0].date}` : ""],
-    ["總局數", all.length, `${stats.length} 位選手`],
-    ["最高單局", high ? high.v : "—", high ? `${high.n}・${high.d}` : ""],
-    ["均分王", top ? esc(top.name) : "—", top ? `生涯均分 ${fmt(top.avg)}` : ""],
+    [`${mm}總分王`, names(totalKing), `${mm}總分 ${totalKing[0].v}`],
+    [`${mm}單日最高總分`, series[0].v, who(series)],
+    [`${mm}最高單局`, high[0].v, who(high)],
+    [`${mm}均分王`, names(avgKing), `${mm}均分 ${fmt(avgKing[0].v)}`],
   ];
-  $("#summary").innerHTML = cards.map(([l, v, s]) =>
-    `<div class="card"><div class="label">${l}</div><div class="value">${typeof v === "string" ? v : v}</div><div class="sub">${esc(s)}</div></div>`).join("");
+  el.innerHTML = cards.map(([l, v, sub]) =>
+    `<div class="card"><div class="label">${l}</div><div class="value">${v}</div><div class="sub">${esc(sub)}</div></div>`).join("");
 }
 
 const COLS = [
