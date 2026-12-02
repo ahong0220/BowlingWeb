@@ -89,6 +89,7 @@ function normalize(d) {
       mode: s.mode === "league" ? "league" : "personal",
       note: String(s.note || ""),
       videos: (Array.isArray(s.videos) ? s.videos : []).map((u) => (u ? safeUrl(u) : null)),
+      images: (Array.isArray(s.images) ? s.images : []).map((u) => (u ? safeUrl(u) : null)),
       bonus: Object.fromEntries(Object.entries(s.bonus || {}).filter(([, v]) => Number.isFinite(Number(v)) && Number(v) !== 0).map(([k, v]) => [k, Math.round(Number(v))])),
       scores: Object.fromEntries(Object.entries(s.scores || {}).map(([k, v]) => [k, (v || []).map((x) => (x === null || x === "" ? null : Number(x)))])),
     })).sort((a, b) => b.date.localeCompare(a.date)),
@@ -101,7 +102,7 @@ async function persist(upserts = [], deletes = []) {
   document.body.classList.add("busy");
   try {
     if (upserts.length) {
-      const rows = upserts.map((x) => ({ date: x.date, mode: x.mode, note: x.note, scores: x.scores, bonus: x.mode === "league" ? (x.bonus || {}) : {}, videos: x.videos || [] }));
+      const rows = upserts.map((x) => ({ date: x.date, mode: x.mode, note: x.note, scores: x.scores, bonus: x.mode === "league" ? (x.bonus || {}) : {}, videos: x.videos || [], images: x.images || [] }));
       const { error } = await sb.from("sessions").upsert(rows, { onConflict: "date,mode" });
       if (error) throw error;
     }
@@ -226,6 +227,7 @@ function playerStats(sessions = data.sessions) {
       low: Math.min(...p.games),
       bestSeries: p.bestSeries,
       over200: p.games.filter((x) => x >= 200).length,
+      over250: p.games.filter((x) => x >= 250).length,
       daily: p.daily,
     };
   });
@@ -278,7 +280,7 @@ function renderSummary() {
 
 const COLS = [
   ["name", "選手"], ["avg", "生涯均分"], ["count", "局數"], ["days", "出席日數"],
-  ["total", "生涯總分"], ["high", "最高局"], ["bestSeries", "單日最高總分"], ["over200", "200+ 局數"],
+  ["total", "生涯總分"], ["high", "最高局"], ["bestSeries", "單日最高總分"], ["over200", "200+ 局數"], ["over250", "250+ 局數"],
 ];
 
 function renderRanking(stats) {
@@ -296,7 +298,7 @@ function renderRanking(stats) {
       <td style="text-align:left">${plink(p.name)}</td>
       <td class="bar ${p.avg === best ? "best" : "strong"}" style="--w:${barW(p.avg, best)}">${fmt(p.avg)}</td>
       <td>${p.count}</td><td>${p.days}</td><td>${p.total}</td>
-      <td>${p.high}</td><td>${p.bestSeries}</td><td>${p.over200}</td></tr>`).join("") + "</tbody>";
+      <td>${p.high}</td><td>${p.bestSeries}</td><td>${p.over200}</td><td>${p.over250}</td></tr>`).join("") + "</tbody>";
   t.querySelectorAll("th.sortable").forEach((th) => th.onclick = () => {
     const k = th.dataset.k;
     if (k === sortKey) sortDir = -sortDir; else { sortKey = k; sortDir = k === "name" ? 1 : -1; }
@@ -365,7 +367,7 @@ function monthHtml(m, list, avgOf, olderMonths) {
   });
   const rows = [...map.values()].map((p) => ({
     ...p, days: p.dates.size, total: sum(p.games), avg: sum(p.games) / p.games.length,
-    high: Math.max(...p.games), over200: p.games.filter((x) => x >= 200).length,
+    high: Math.max(...p.games), over200: p.games.filter((x) => x >= 200).length, over250: p.games.filter((x) => x >= 250).length,
   })).sort((a, b) => b.avg - a.avg);
   const all = rows.flatMap((r) => r.games);
   const bestAvg = rows[0]?.avg;
@@ -375,18 +377,18 @@ function monthHtml(m, list, avgOf, olderMonths) {
   const improved = rows.filter((r) => r.cmp.diff > 0).sort((a, b) => b.cmp.diff - a.cmp.diff)[0];
   const badge = improved ? `<span class="badge">本月進步最多：${plink(improved.name)} ↑ ${fmt(improved.cmp.diff)}</span>` : "";
   const table = `<table>
-    <thead><tr><th>#</th><th>選手</th><th>${+m.slice(5)} 月均分</th><th>較上月</th><th>${+m.slice(5)} 月總分</th><th>局數</th><th>出席日數</th><th>最高局</th><th>單日最高總分</th><th>200+ 局數</th></tr></thead>
+    <thead><tr><th>#</th><th>選手</th><th>${+m.slice(5)} 月均分</th><th>較上月</th><th>${+m.slice(5)} 月總分</th><th>局數</th><th>出席日數</th><th>最高局</th><th>單日最高總分</th><th>200+ 局數</th><th>250+ 局數</th></tr></thead>
     <tbody>${rows.map((r, i) => `<tr class="${i === 0 ? "top1" : ""}"><td>${medal(i)}</td><td style="text-align:left">${plink(r.name)}</td>
       <td class="bar ${r.avg === bestAvg ? "best" : "strong"}" style="--w:${barW(r.avg, bestAvg)}">${fmt(r.avg)}</td><td>${r.cmp.html}</td><td>${r.total}</td><td>${r.games.length}</td><td>${r.days}</td>
-      <td class="${r.high === monthHigh ? "best" : ""}">${r.high}</td><td>${r.bestSeries}</td><td>${r.over200}</td></tr>`).join("")}</tbody>
-    <tfoot><tr><td></td><td style="text-align:left">全體</td><td>${fmt(sum(all) / all.length)}</td><td>${allCmp.html}</td><td>${sum(all)}</td><td>${all.length}</td><td>${new Set(list.map(({ s }) => s.date)).size}</td><td>${monthHigh}</td><td></td><td>${all.filter((x) => x >= 200).length}</td></tr></tfoot>
+      <td class="${r.high === monthHigh ? "best" : ""}">${r.high}</td><td>${r.bestSeries}</td><td>${r.over200}</td><td>${r.over250}</td></tr>`).join("")}</tbody>
+    <tfoot><tr><td></td><td style="text-align:left">全體</td><td>${fmt(sum(all) / all.length)}</td><td>${allCmp.html}</td><td>${sum(all)}</td><td>${all.length}</td><td>${new Set(list.map(({ s }) => s.date)).size}</td><td>${monthHigh}</td><td></td><td>${all.filter((x) => x >= 200).length}</td><td>${all.filter((x) => x >= 250).length}</td></tr></tfoot>
   </table>`;
   return `<section class="month">
     <div class="month-head"><h2><span class="yr">${m.slice(0, 4)}</span>${+m.slice(5)} 月</h2>${badge}</div>
     <div class="table-wrap">${table}</div>
     <details data-month="${m}" ${openMonths.has(m) ? "open" : ""}>
       <summary>每日打球明細（${list.length} 筆）</summary>
-      <p class="color-key"><span><span class="game-high">■</span> 該局最高分</span><span><span class="day-high">■</span> 當日最高分</span>${list.some(({ s }) => s.videos.some(Boolean)) ? `<span><span class="vid demo">▶ 第 N 局</span> 點一下觀看該局影片</span>` : ""}${list.some(({ s }) => s.mode === "league" && Object.keys(s.bonus).length) ? `<span><span class="bonus">+N</span> 週賽加分（只用於該場排名，不計入統計）</span>` : ""}</p>
+      <p class="color-key"><span><span class="game-high">■</span> 該局最高分</span><span><span class="day-high">■</span> 當日最高分</span>${list.some(({ s }) => s.videos.some(Boolean)) ? `<span><span class="vid demo">▶ 第 N 局</span> 點一下觀看該局影片</span>` : ""}${list.some(({ s }) => s.images.some(Boolean)) ? `<span><span class="img-btn demo">${IMG_ICON}</span> 點一下查看該局圖片</span>` : ""}${list.some(({ s }) => s.mode === "league" && Object.keys(s.bonus).length) ? `<span><span class="bonus">+N</span> 週賽加分（只用於該場排名，不計入統計）</span>` : ""}</p>
       ${list.map(({ s, idx }) => sessionHtml(s, idx)).join("")}
     </details>
   </section>`;
@@ -406,7 +408,7 @@ function sessionHtml(s, idx) {
   const bestAvg = Math.max(...rows.map((r) => r.avg));
   const gameHigh = Array.from({ length: nGames }, (_, i) => Math.max(...valid(rows.map((r) => r.a[i]))));
   const games = Array.from({ length: nGames }, (_, i) => i);
-  const head = `<tr>${league ? "<th>名次</th>" : ""}<th>選手</th>${league ? "<th>加分</th>" : ""}${games.map((i) => `<th>${s.videos[i] ? `<a class="vid" href="${esc(s.videos[i])}" target="_blank" rel="noopener" title="觀看第 ${i + 1} 局影片">▶ 第 ${i + 1} 局</a>` : `第 ${i + 1} 局`}</th>`).join("")}<th>總分</th><th>均分</th>${league ? '<th class="hcp-h">加分後 總分／均分</th>' : ""}</tr>`;
+  const head = `<tr>${league ? "<th>名次</th>" : ""}<th>選手</th>${league ? "<th>加分</th>" : ""}${games.map((i) => `<th><span class="gh">${s.videos[i] ? `<a class="vid" href="${esc(s.videos[i])}" target="_blank" rel="noopener" title="觀看第 ${i + 1} 局影片">▶ 第 ${i + 1} 局</a>` : `第 ${i + 1} 局`}${s.images[i] ? imgBtn(s.images[i], `${s.date}　第 ${i + 1} 局`) : ""}</span></th>`).join("")}<th>總分</th><th>均分</th>${league ? '<th class="hcp-h">加分後 總分／均分</th>' : ""}</tr>`;
   const body = rows.map((r) => `<tr class="${league && r.pl.place === 1 ? "top1" : ""}">
     ${league ? `<td>${medal(r.pl.place - 1)}</td>` : ""}
     <td>${plink(r.n)}</td>
@@ -477,6 +479,7 @@ function openPlayer(name) {
     ["最高局", p.high, highDate],
     ["單日最高總分", p.bestSeries, seriesDate],
     ["200+ 局數", p.over200, p.count ? `占 ${fmt((p.over200 / p.count) * 100)}%` : ""],
+    ["250+ 局數", p.over250, p.count ? `占 ${fmt((p.over250 / p.count) * 100)}%` : ""],
   ];
   const diffCell = (d) => {
     if (d == null) return `<td><span class="muted">—</span></td>`;
@@ -505,8 +508,48 @@ function openPlayer(name) {
   $("#player").scrollTop = 0;
 }
 
+/* ---------- 每局圖片 ---------- */
+const IMG_ICON = `<svg viewBox="0 0 20 16" aria-hidden="true"><rect x="1" y="1" width="18" height="14" rx="3" fill="none" stroke="currentColor" stroke-width="1.6"/><circle cx="6.5" cy="5.5" r="1.6" fill="currentColor"/><path d="M2 13l5-4.5 3.5 3 3-2.5L18 13" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/></svg>`;
+const imgBtn = (url, title) => `<button type="button" class="img-btn" data-img="${esc(url)}" data-title="${esc(title)}" title="查看圖片">${IMG_ICON}</button>`;
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-img]");
+  if (!b) return;
+  $("#imgShow").src = b.dataset.img;
+  $("#imgTitle").textContent = b.dataset.title || "";
+  $("#imgView").showModal();
+});
+$("#imgClose").onclick = () => $("#imgView").close();
+$("#imgView").addEventListener("click", (e) => { if (e.target.id === "imgView" || e.target.id === "imgShow") $("#imgView").close(); });
+$("#imgView").addEventListener("close", () => { $("#imgShow").removeAttribute("src"); });
+
+// 上傳前先縮小（長邊最多 1920px）並轉成 JPEG，節省空間
+function shrinkImage(file) {
+  return new Promise((resolve, reject) => {
+    const img = new Image(), url = URL.createObjectURL(file);
+    img.onload = () => {
+      const k = Math.min(1, 1920 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(url);
+      c.toBlob((b) => (b ? resolve(b) : reject(new Error("圖片轉換失敗"))), "image/jpeg", 0.85);
+    };
+    img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("無法讀取這個圖片檔")); };
+    img.src = url;
+  });
+}
+async function uploadImage(file, game) {
+  if (!sb || !isEditor) throw new Error("需要管理員登入才能上傳圖片");
+  const blob = await shrinkImage(file);
+  const date = $("#edDate").value || "nodate";
+  const path = `${date}/${getEdMode()}-g${game + 1}-${Date.now().toString(36)}.jpg`;
+  const { error } = await sb.storage.from("photos").upload(path, blob, { contentType: "image/jpeg", upsert: false });
+  if (error) throw error;
+  return sb.storage.from("photos").getPublicUrl(path).data.publicUrl;
+}
+
 /* ---------- 編輯器 ---------- */
-let edRows = [], edGames = 3, edVideos = [];
+let edRows = [], edGames = 3, edVideos = [], edImages = [];
 
 function openEditor(idx = -1) {
   editingIndex = idx;
@@ -519,7 +562,8 @@ function openEditor(idx = -1) {
     $("#edNote").value = s.note;
     edRows = Object.entries(s.scores).map(([name, a]) => ({ name, bonus: s.bonus[name] ? String(s.bonus[name]) : "", scores: a.map((v) => (v == null ? "" : String(v))) }));
     edVideos = s.videos.map((u) => u || "");
-    edGames = Math.max(1, edVideos.length, ...edRows.map((r) => r.scores.length));
+    edImages = s.images.map((u) => u || "");
+    edGames = Math.max(1, edVideos.length, edImages.length, ...edRows.map((r) => r.scores.length));
     $("#edDelete").hidden = false;
   } else {
     $("#editorTitle").textContent = "新增一日紀錄";
@@ -531,6 +575,7 @@ function openEditor(idx = -1) {
     edRows = (last.length ? last : ["", ""]).map((name) => ({ name, bonus: name ? String(lastBonus(name)) : "", scores: [] }));
     edGames = 3;
     edVideos = [];
+    edImages = [];
     $("#edDelete").hidden = true;
   }
   drawGrid();
@@ -579,11 +624,27 @@ function drawGrid() {
 
 function drawVideos() {
   const el = $("#edVideos");
-  el.innerHTML = Array.from({ length: edGames }, (_, i) => `<label>第 ${i + 1} 局
-    <input type="url" class="video-in" data-g="${i}" value="${esc(edVideos[i] ?? "")}" placeholder="https://youtu.be/..."></label>`).join("");
+  el.innerHTML = Array.from({ length: edGames }, (_, i) => `<div class="vg">
+    <label>第 ${i + 1} 局
+      <input type="url" class="video-in" data-g="${i}" value="${esc(edVideos[i] ?? "")}" placeholder="影片網址 https://youtu.be/..."></label>
+    <div class="img-row">${edImages[i]
+      ? `<img class="thumb" src="${esc(edImages[i])}" alt="" data-img="${esc(edImages[i])}" data-title="第 ${i + 1} 局"><button type="button" class="img-rm" data-g="${i}">移除圖片</button>`
+      : `<label class="btn img-up">${IMG_ICON}<span>上傳圖片</span><input type="file" accept="image/*" data-g="${i}" hidden></label>`}</div>
+  </div>`).join("");
   el.querySelectorAll("input.video-in").forEach((i) => i.oninput = () => {
     edVideos[i.dataset.g] = i.value.trim();
     i.classList.toggle("invalid", !!i.value.trim() && !safeUrl(i.value));
+  });
+  el.querySelectorAll(".img-rm").forEach((b) => b.onclick = () => { edImages[b.dataset.g] = ""; drawVideos(); });
+  el.querySelectorAll('input[type="file"]').forEach((f) => f.onchange = async () => {
+    const file = f.files[0], g = +f.dataset.g;
+    if (!file) return;
+    const lbl = f.closest(".img-up");
+    lbl.classList.add("loading"); lbl.querySelector("span").textContent = "上傳中…";
+    $("#edError").textContent = "";
+    try { edImages[g] = await uploadImage(file, g); }
+    catch (e) { $("#edError").textContent = `第 ${g + 1} 局圖片上傳失敗：${e.message || e}`; }
+    drawVideos();
   });
 }
 
@@ -621,8 +682,8 @@ $("#edAddPlayer").onclick = () => { edRows.push({ name: "", bonus: "", scores: [
 $("#edAddGame").onclick = () => { edGames++; drawGrid(); };
 $("#edRemoveGame").onclick = () => {
   if (edGames <= 1) return;
-  if ((edRows.some((r) => (r.scores[edGames - 1] ?? "") !== "") || edVideos[edGames - 1]) && !confirm(`第 ${edGames} 局已有分數或影片，確定移除？`)) return;
-  edGames--; edRows.forEach((r) => r.scores.length = Math.min(r.scores.length, edGames)); edVideos.length = Math.min(edVideos.length, edGames); drawGrid();
+  if ((edRows.some((r) => (r.scores[edGames - 1] ?? "") !== "") || edVideos[edGames - 1] || edImages[edGames - 1]) && !confirm(`第 ${edGames} 局已有分數、影片或圖片，確定移除？`)) return;
+  edGames--; edRows.forEach((r) => r.scores.length = Math.min(r.scores.length, edGames)); edVideos.length = Math.min(edVideos.length, edGames); edImages.length = Math.min(edImages.length, edGames); drawGrid();
 };
 $("#edCancel").onclick = () => $("#editor").close();
 $("#edDelete").onclick = async () => {
@@ -667,7 +728,10 @@ $("#editorForm").onsubmit = async (e) => {
     videos.push(u ? safeUrl(u) : null);
   }
   while (videos.length && videos[videos.length - 1] === null) videos.pop();
-  const session = { date, mode, note: $("#edNote").value.trim(), scores, bonus, videos };
+  if ($("#edVideos .img-up.loading")) return err("圖片還在上傳中，請稍候再儲存。");
+  const images = Array.from({ length: edGames }, (_, i) => safeUrl(edImages[i] || "") || null);
+  while (images.length && images[images.length - 1] === null) images.pop();
+  const session = { date, mode, note: $("#edNote").value.trim(), scores, bonus, videos, images };
   // 編輯時改了日期或類型：新資料寫入後，刪掉舊的那筆
   const deletes = old && keyOf(old) !== keyOf(session) ? [{ date: old.date, mode: old.mode }] : [];
   if (await persist([session], deletes)) $("#editor").close();

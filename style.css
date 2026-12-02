@@ -258,7 +258,7 @@ input:focus { outline: 2px solid var(--volt); outline-offset: -1px; }
 .player-top h2 { margin: 0; font-size: clamp(1.8rem, 4vw, 2.6rem); font-weight: 600; letter-spacing: -.02em; }
 #pBody { padding: 8px 28px 28px; }
 #pBody h3 { font-size: 1.05rem; font-weight: 600; margin: 36px 0 14px; }
-#pBody .cards { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 8px; }
+#pBody .cards { grid-template-columns: repeat(6, minmax(0, 1fr)); margin-top: 8px; }
 #pBody .card { padding: 20px 18px 22px; }
 #pBody .card:first-child { padding-left: 0; }
 #pBody .card .value { font-size: clamp(2rem, 3.6vw, 2.8rem); margin: 10px 0 6px; }
@@ -314,3 +314,25 @@ a.vid:hover { color: #0a0a0b; background: var(--text); border-color: var(--text)
 .videos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
 .videos-grid input { width: 100%; font-size: .9rem; }
 .videos-grid input.invalid { border-color: var(--red); }
+
+/* 每局圖片 */
+th .gh { display: inline-flex; align-items: center; gap: 6px; justify-content: flex-end; }
+.img-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 30px; height: 26px; padding: 0; border-radius: 999px;
+  color: var(--text); border: 1px solid var(--line-2); background: var(--glass-2);
+}
+.img-btn svg { width: 15px; height: 12px; }
+.img-btn:hover { color: #0a0a0b; background: var(--text); border-color: var(--text); }
+.img-btn.demo { width: 26px; height: 20px; }
+.vg { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: 14px; background: var(--glass); }
+.img-row { display: flex; align-items: center; gap: 10px; min-height: 36px; }
+.img-up { display: inline-flex; flex-direction: row; align-items: center; gap: 6px; color: var(--text); font-size: .85rem; padding: 6px 14px; }
+.img-up svg { width: 16px; height: 13px; }
+.img-up.loading { opacity: .6; pointer-events: none; }
+.thumb { width: 64px; height: 44px; object-fit: cover; border-radius: 8px; border: 1px solid var(--line-2); cursor: zoom-in; }
+.img-rm { font-size: .8rem; padding: 5px 12px; color: var(--muted); }
+.img-dialog { width: auto; max-width: 96vw; padding: 0; overflow: hidden; background: rgba(12,12,14,.95); }
+.img-top { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 12px 10px 18px; font-size: .9rem; color: var(--muted); }
+.img-top button { padding: 5px 14px; font-size: .85rem; }
+#imgShow { display: block; max-width: 96vw; max-height: calc(92vh - 52px); margin: 0 auto; cursor: zoom-out; }
