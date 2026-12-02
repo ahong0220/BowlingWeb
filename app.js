@@ -104,7 +104,6 @@ function renderSummary(stats) {
   const cards = [
     ["打球日數", data.sessions.length, data.sessions[0] ? `最近：${data.sessions[0].date}` : ""],
     ["總局數", all.length, `${stats.length} 位選手`],
-    ["整體生涯均分", all.length ? fmt(sum(all) / all.length) : "—", ""],
     ["最高單局", high ? high.v : "—", high ? `${high.n}・${high.d}` : ""],
     ["均分王", top ? esc(top.name) : "—", top ? `生涯均分 ${fmt(top.avg)}` : ""],
   ];
