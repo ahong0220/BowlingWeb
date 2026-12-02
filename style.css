@@ -57,7 +57,7 @@ button.danger { color: var(--danger); }
 .table-wrap { overflow-x: auto; background: var(--card); border: 1px solid var(--line); border-radius: 12px; }
 table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
 th, td { padding: 8px 12px; text-align: right; border-bottom: 1px solid var(--line); white-space: nowrap; }
-th:first-child, td:first-child, #ranking th:nth-child(2) { text-align: left; }
+th:first-child, td:first-child, #ranking th:nth-child(2), #monthly th:first-child { text-align: left; }
 th { color: var(--muted); font-weight: 600; font-size: .85rem; background: var(--card); }
 th.sortable { cursor: pointer; user-select: none; }
 th.sorted { color: var(--accent); }
@@ -73,14 +73,6 @@ tfoot td { color: var(--muted); font-size: .85rem; }
 .session-head button { margin-left: auto; padding: 3px 10px; }
 .empty { color: var(--muted); padding: 20px; text-align: center; }
 
-.chart { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; }
-.chart svg { width: 100%; height: auto; display: block; }
-.chart .axis { stroke: var(--line); }
-.chart text { fill: var(--muted); font-size: 11px; }
-.legend { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: .85rem; padding: 4px 4px 0; }
-.legend span { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
-.legend span.off { opacity: .35; }
-.legend i { width: 12px; height: 3px; border-radius: 2px; display: inline-block; }
 
 dialog {
   border: 1px solid var(--line); border-radius: 14px; padding: 20px;

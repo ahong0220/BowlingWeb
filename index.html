@@ -11,6 +11,7 @@
   <h1>🎳 保齡球分數統計</h1>
   <div class="toolbar">
     <button id="btnNew" class="primary">＋ 新增一日紀錄</button>
+    <button id="btnPlayers">選手管理</button>
     <button id="btnExport">匯出 data.json</button>
     <label class="btn">匯入 JSON<input type="file" id="fileImport" accept=".json,application/json" hidden></label>
     <button id="btnReset" title="捨棄瀏覽器內的修改，改用網站上的 data.json">還原為網站資料</button>
@@ -29,8 +30,8 @@
   </section>
 
   <section>
-    <h2>每日均分走勢</h2>
-    <div id="chart" class="chart"></div>
+    <h2>每月均分</h2>
+    <div class="table-wrap"><table id="monthly"></table></div>
   </section>
 
   <section>
@@ -58,6 +59,20 @@
       <button type="button" id="edDelete" class="danger">刪除此日</button>
       <span class="grow"></span>
       <button type="button" id="edCancel">取消</button>
+      <button type="submit" class="primary">儲存</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="players">
+  <form method="dialog" id="playersForm">
+    <h2>選手管理</h2>
+    <p class="hint">修改姓名後按「儲存」，所有日期的紀錄都會一起更新。改成另一位已存在的選手名稱，會把兩人的紀錄合併。</p>
+    <div class="table-wrap"><table id="plGrid" class="grid"></table></div>
+    <p id="plError" class="error"></p>
+    <div class="row end">
+      <span class="grow"></span>
+      <button type="button" id="plCancel">取消</button>
       <button type="submit" class="primary">儲存</button>
     </div>
   </form>

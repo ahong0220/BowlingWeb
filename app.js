@@ -1,12 +1,10 @@
 "use strict";
 
 const LS_KEY = "bowling-data-v1";
-const COLORS = ["#2563eb", "#e8590c", "#2f9e44", "#c2255c", "#7048e8", "#0c8599", "#b7791f", "#5c636a"];
 
 let data = { sessions: [] };      // { sessions: [{ date, note, scores: { 選手: [分數|null, ...] } }] }
 let siteData = { sessions: [] };  // data.json 原始內容
 let sortKey = "avg", sortDir = -1;
-let hiddenPlayers = new Set();
 let editingIndex = -1;
 
 const $ = (sel) => document.querySelector(sel);
@@ -85,7 +83,7 @@ function render() {
   const stats = playerStats();
   renderSummary(stats);
   renderRanking(stats);
-  renderChart(stats);
+  renderMonthly(stats);
   renderSessions();
   $("#playerList").innerHTML = stats.map((p) => `<option value="${esc(p.name)}">`).join("");
 }
@@ -100,16 +98,16 @@ function renderSummary(stats) {
   const cards = [
     ["打球日數", data.sessions.length, data.sessions[0] ? `最近：${data.sessions[0].date}` : ""],
     ["總局數", all.length, `${stats.length} 位選手`],
-    ["整體均分", all.length ? fmt(sum(all) / all.length) : "—", ""],
+    ["整體生涯均分", all.length ? fmt(sum(all) / all.length) : "—", ""],
     ["最高單局", high ? high.v : "—", high ? `${high.n}・${high.d}` : ""],
-    ["均分王", top ? esc(top.name) : "—", top ? `均分 ${fmt(top.avg)}` : ""],
+    ["均分王", top ? esc(top.name) : "—", top ? `生涯均分 ${fmt(top.avg)}` : ""],
   ];
   $("#summary").innerHTML = cards.map(([l, v, s]) =>
     `<div class="card"><div class="label">${l}</div><div class="value">${typeof v === "string" ? v : v}</div><div class="sub">${esc(s)}</div></div>`).join("");
 }
 
 const COLS = [
-  ["name", "選手"], ["avg", "均分"], ["recent", "近 3 次均分"], ["count", "局數"], ["days", "出席日數"],
+  ["name", "選手"], ["avg", "生涯均分"], ["recent", "近 3 次均分"], ["count", "局數"], ["days", "出席日數"],
   ["total", "總分"], ["high", "最高局"], ["low", "最低局"], ["bestSeries", "單日最高總分"], ["over200", "200+ 局數"],
 ];
 
@@ -135,38 +133,40 @@ function renderRanking(stats) {
   });
 }
 
-function renderChart(stats) {
-  const el = $("#chart");
-  const dates = [...new Set(data.sessions.map((s) => s.date))].sort();
-  if (dates.length < 2) { el.innerHTML = `<div class="empty">至少需要兩天的紀錄才會顯示走勢。</div>`; return; }
-  const W = 900, H = 280, L = 40, R = 16, T = 12, B = 28;
-  const shown = stats.filter((p) => !hiddenPlayers.has(p.name));
-  const vals = shown.flatMap((p) => p.daily.map((d) => d.avg));
-  let lo = vals.length ? Math.floor(Math.min(...vals) / 20) * 20 : 100;
-  let hi = vals.length ? Math.ceil(Math.max(...vals) / 20) * 20 : 200;
-  if (hi === lo) hi = lo + 20;
-  const x = (d) => L + (dates.indexOf(d) / (dates.length - 1)) * (W - L - R);
-  const y = (v) => T + (1 - (v - lo) / (hi - lo)) * (H - T - B);
-  let svg = `<svg viewBox="0 0 ${W} ${H}" role="img" aria-label="每日均分走勢">`;
-  for (let v = lo; v <= hi; v += 20) svg += `<line class="axis" x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}"/><text x="${L - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`;
-  const step = Math.ceil(dates.length / 8);
-  dates.forEach((d, i) => { if (i % step === 0 || i === dates.length - 1) svg += `<text x="${x(d)}" y="${H - 8}" text-anchor="middle">${d.slice(5)}</text>`; });
-  const names = stats.map((p) => p.name).sort((a, b) => a.localeCompare(b, "zh-Hant"));
-  const color = (n) => COLORS[names.indexOf(n) % COLORS.length];
-  shown.forEach((p) => {
-    const c = color(p.name);
-    const pts = p.daily.map((d) => `${x(d.date).toFixed(1)},${y(d.avg).toFixed(1)}`);
-    svg += `<polyline fill="none" stroke="${c}" stroke-width="2" stroke-linejoin="round" points="${pts.join(" ")}"/>`;
-    p.daily.forEach((d) => svg += `<circle cx="${x(d.date)}" cy="${y(d.avg)}" r="3.5" fill="${c}"><title>${esc(p.name)} ${d.date}：${fmt(d.avg)}</title></circle>`);
+function renderMonthly(stats) {
+  const t = $("#monthly");
+  // month -> name -> [分數...]
+  const months = new Map();
+  data.sessions.forEach((s) => {
+    const m = s.date.slice(0, 7);
+    if (!months.has(m)) months.set(m, new Map());
+    const mm = months.get(m);
+    for (const [name, arr] of Object.entries(s.scores)) {
+      const g = valid(arr);
+      if (!g.length) continue;
+      if (!mm.has(name)) mm.set(name, []);
+      mm.get(name).push(...g);
+    }
   });
-  svg += "</svg>";
-  const legend = names.map((n) => `<span data-n="${esc(n)}" class="${hiddenPlayers.has(n) ? "off" : ""}"><i style="background:${color(n)}"></i>${esc(n)}</span>`).join("");
-  el.innerHTML = svg + `<div class="legend">${legend}</div>`;
-  el.querySelectorAll(".legend span").forEach((s) => s.onclick = () => {
-    const n = s.dataset.n;
-    hiddenPlayers.has(n) ? hiddenPlayers.delete(n) : hiddenPlayers.add(n);
-    renderChart(playerStats());
-  });
+  const keys = [...months.keys()].sort().reverse(); // 新月份在左
+  if (!keys.length) { t.innerHTML = `<tr><td class="empty">尚無資料。</td></tr>`; return; }
+  const players = [...stats].sort((a, b) => b.avg - a.avg);
+  const monthLabel = (m) => `${m.slice(0, 4)} 年 ${+m.slice(5)} 月`;
+  const bestOf = Object.fromEntries(keys.map((m) => {
+    const avgs = [...months.get(m).values()].map((g) => sum(g) / g.length);
+    return [m, Math.max(...avgs)];
+  }));
+  const cell = (g, best) => {
+    if (!g || !g.length) return `<td>—</td>`;
+    const avg = sum(g) / g.length;
+    return `<td class="${avg === best ? "best" : ""}" title="${g.length} 局，總分 ${sum(g)}">${fmt(avg)}</td>`;
+  };
+  const head = `<thead><tr><th>選手</th><th>生涯均分</th>${keys.map((m) => `<th>${monthLabel(m)}</th>`).join("")}</tr></thead>`;
+  const body = players.map((p) => `<tr><td>${esc(p.name)}</td><td class="strong">${fmt(p.avg)}</td>${keys.map((m) => cell(months.get(m).get(p.name), bestOf[m])).join("")}</tr>`).join("");
+  const all = (m) => [...months.get(m).values()].flat();
+  const allGames = data.sessions.flatMap((s) => Object.values(s.scores).flatMap(valid));
+  const foot = `<tfoot><tr><td>全體</td><td>${fmt(sum(allGames) / allGames.length)}</td>${keys.map((m) => { const g = all(m); return `<td title="${g.length} 局">${fmt(sum(g) / g.length)}</td>`; }).join("")}</tr></tfoot>`;
+  t.innerHTML = head + `<tbody>${body}</tbody>` + foot;
 }
 
 function renderSessions() {
@@ -302,6 +302,52 @@ $("#editorForm").onsubmit = (e) => {
   else data.sessions.push(session);
   if (dup >= 0) data.sessions = data.sessions.filter((s, i) => !(s.date === date && s !== session));
   $("#editor").close();
+  save();
+};
+
+/* ---------- 選手管理（改名） ---------- */
+let plNames = [];
+
+function openPlayers() {
+  const stats = playerStats().sort((a, b) => a.name.localeCompare(b.name, "zh-Hant"));
+  if (!stats.length) return alert("目前沒有選手。");
+  plNames = stats.map((p) => p.name);
+  $("#plError").textContent = "";
+  $("#plGrid").innerHTML = `<thead><tr><th>目前姓名</th><th>新姓名</th><th>局數</th><th>生涯均分</th></tr></thead><tbody>` +
+    stats.map((p, i) => `<tr><td>${esc(p.name)}</td>
+      <td><input class="name" data-i="${i}" value="${esc(p.name)}"></td>
+      <td>${p.count}</td><td>${fmt(p.avg)}</td></tr>`).join("") + "</tbody>";
+  $("#players").showModal();
+}
+
+$("#btnPlayers").onclick = openPlayers;
+$("#plCancel").onclick = () => $("#players").close();
+$("#playersForm").onsubmit = (e) => {
+  e.preventDefault();
+  const err = (m) => { $("#plError").textContent = m; };
+  const map = {};
+  for (const i of document.querySelectorAll("#plGrid input.name")) {
+    const nv = i.value.trim();
+    if (!nv) return err("姓名不能空白。");
+    map[plNames[i.dataset.i]] = nv;
+  }
+  const changed = Object.entries(map).filter(([o, n]) => o !== n);
+  if (!changed.length) { $("#players").close(); return; }
+  // 檢查合併衝突：同一天兩個舊名對應到同一個新名
+  for (const s of data.sessions) {
+    const seen = {};
+    for (const name of Object.keys(s.scores)) {
+      const n = map[name] ?? name;
+      if (seen[n]) return err(`${s.date} 同時有「${seen[n]}」與「${name}」，無法合併成「${n}」。`);
+      seen[n] = name;
+    }
+  }
+  const merged = new Set(Object.values(map)).size < Object.keys(map).length;
+  if (merged && !confirm("有選手會被合併成同一人，確定嗎？")) return;
+  data.sessions.forEach((s) => {
+    s.scores = Object.fromEntries(Object.entries(s.scores).map(([n, a]) => [map[n] ?? n, a]));
+  });
+  $("#players").close();
   save();
 };
 
