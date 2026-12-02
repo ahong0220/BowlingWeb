@@ -1,0 +1,21 @@
+# 每 3 天讀一次資料庫，避免 Supabase 免費方案閒置 7 天被暫停
+name: Supabase keep-alive
+
+on:
+  schedule:
+    - cron: "17 3 */3 * *"
+  workflow_dispatch:
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Ping Supabase
+        run: |
+          URL=$(grep -oP 'supabaseUrl:\s*"\K[^"]+' config.js || true)
+          KEY=$(grep -oP 'supabaseKey:\s*"\K[^"]+' config.js || true)
+          if [ -z "$URL" ] || [ -z "$KEY" ]; then echo "config.js 尚未設定 Supabase，略過"; exit 0; fi
+          curl -fsS "$URL/rest/v1/sessions?select=date&limit=1" -H "apikey: $KEY"
+          echo
+          echo "OK"
