@@ -1,12 +1,15 @@
 -- 保齡球分數統計：Supabase 資料庫建置
 -- 在 Supabase 後台 → SQL Editor 貼上整份執行一次即可。
 
--- 每日紀錄：一天一列，scores 格式與 data.json 相同 { "選手": [分數或 null, ...] }
+-- 每日紀錄：一天一種類型一列，scores 格式與 data.json 相同 { "選手": [分數或 null, ...] }
+-- mode：league = 週賽、personal = 個人；同一天可同時有兩種紀錄
 create table if not exists public.sessions (
-  date       date primary key,
+  date       date not null,
+  mode       text not null default 'personal' check (mode in ('league', 'personal')),
   note       text not null default '',
   scores     jsonb not null default '{}'::jsonb check (jsonb_typeof(scores) = 'object'),
-  updated_at timestamptz not null default now()
+  updated_at timestamptz not null default now(),
+  primary key (date, mode)
 );
 
 -- 編輯者名單：只有列在這裡的登入帳號可以新增／修改／刪除

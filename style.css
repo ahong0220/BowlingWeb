@@ -289,3 +289,38 @@ button.ghost:hover { color: var(--text); }
 .small-dialog input { width: 100%; }
 body.busy { cursor: progress; }
 body.busy dialog button { pointer-events: none; opacity: .6; }
+
+/* ---------- 模式切換 ---------- */
+.mode-tabs {
+  display: inline-flex; gap: 4px; margin-top: 14px; padding: 4px;
+  background: var(--panel); border: 1px solid var(--line); border-radius: 12px;
+}
+.mode-tabs button {
+  border: none; background: transparent; color: var(--muted);
+  font-weight: 900; font-size: 1rem; padding: 8px 22px; border-radius: 9px;
+  display: inline-flex; align-items: center; gap: 8px;
+}
+.mode-tabs button span {
+  font-family: var(--num); font-size: .78rem; font-weight: 600;
+  background: var(--panel-2); color: var(--muted); border-radius: 999px; padding: 0 8px; min-width: 22px;
+}
+.mode-tabs button:hover { color: var(--text); }
+.mode-tabs button.on { background: var(--amber); color: #15120a; box-shadow: var(--amber-glow); }
+.mode-tabs button.on span { background: rgba(0,0,0,.18); color: #15120a; }
+
+.mode-chip {
+  font-size: .78rem; font-weight: 700; color: var(--amber);
+  border: 1px solid rgba(255,184,28,.45); border-radius: 999px; padding: 1px 10px; align-self: center;
+}
+.mode-tag {
+  font-size: .75rem; font-weight: 700; border-radius: 6px; padding: 1px 8px; vertical-align: middle;
+}
+.mode-tag.league { background: var(--amber); color: #15120a; }
+.mode-tag.personal { background: #2a3445; color: #cfd8e6; }
+.player-top h2 .mode-tag { font-size: .8rem; margin-left: 6px; }
+
+.mode-pick { border: none; padding: 0; margin: 0; display: flex; flex-direction: column; gap: 4px; }
+.mode-pick legend { font-size: .85rem; color: var(--muted); padding: 0; margin-bottom: 4px; }
+.mode-pick label { flex-direction: row; align-items: center; gap: 6px; color: var(--text); font-size: .95rem; display: inline-flex; }
+.mode-pick { flex-direction: row; flex-wrap: wrap; column-gap: 14px; align-items: center; }
+.mode-pick legend { width: 100%; }

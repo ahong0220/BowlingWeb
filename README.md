@@ -8,6 +8,10 @@
 - 個人頁面：點選手名字，查看生涯數據、每月均分變化、每次打球紀錄與當日名次（網址 `#p=姓名` 可直接分享）
 - 選手管理：修改選手姓名，所有日期的紀錄一起更新（改成已存在的名稱會合併兩人紀錄）
 
+## 模式
+
+每天的紀錄分為「週賽」或「個人」兩種類型（同一天可同時有兩種）。網站上方可切換「週賽／個人／全部」，所有統計只計算目前模式的紀錄；網址加上 `?mode=league`、`?mode=personal` 或 `?mode=all` 可直接指定模式。
+
 ## 架構
 
 - 網頁：GitHub Pages 上的純靜態檔案（`index.html`、`style.css`、`app.js`）。
@@ -26,6 +30,7 @@
 
 1. 在 Supabase 建立專案。
 2. SQL Editor 執行 `supabase/schema.sql`（建立資料表與權限），再執行 `supabase/seed.sql`（匯入既有資料）。
+   （2026-12 以前建立的資料庫，另外執行一次 `supabase/migrate-002-mode.sql` 加上類型欄位。）
 3. Authentication → Sign In / Providers：關閉「Allow new users to sign up」。
 4. Authentication → Users → Add user：建立管理員帳號（勾選 Auto Confirm）。
 5. SQL Editor 執行，把該帳號加入編輯者名單：

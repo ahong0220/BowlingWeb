@@ -2,6 +2,7 @@
   "sessions": [
     {
       "date": "2026-12-01",
+      "mode": "personal",
       "note": "三重E7",
       "scores": {
         "沈祐宸": [
@@ -43,6 +44,7 @@
     },
     {
       "date": "2026-11-24",
+      "mode": "personal",
       "note": "三重E7",
       "scores": {
         "沈祐宸": [
@@ -85,6 +87,7 @@
     },
     {
       "date": "2026-11-18",
+      "mode": "personal",
       "note": "三重E7",
       "scores": {
         "沈祐宸": [
@@ -127,6 +130,7 @@
     },
     {
       "date": "2026-11-13",
+      "mode": "personal",
       "note": "三重E7",
       "scores": {
         "沈祐宸": [

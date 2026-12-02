@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
-<link rel="stylesheet" href="style.css?v=20261202o">
+<link rel="stylesheet" href="style.css?v=20261202p">
 </head>
 <body>
 <header>
@@ -21,6 +21,7 @@
     </div>
     <div class="hero-month" id="curMonth"></div>
   </div>
+  <nav id="modeTabs" class="mode-tabs" aria-label="模式"></nav>
   <div class="authbar">
     <span id="liveDot" class="live" hidden title="資料即時同步中">● LIVE</span>
     <span class="grow"></span>
@@ -38,11 +39,11 @@
 </header>
 
 <main>
-  <h2 class="sec">本月焦點 <small>THIS MONTH</small></h2>
+  <h2 class="sec">本月焦點 <span class="mode-chip mode-name"></span> <small>THIS MONTH</small></h2>
   <section id="summary" class="cards"></section>
 
   <section>
-    <h2 class="sec">生涯統計 <small>CAREER</small></h2>
+    <h2 class="sec">生涯統計 <span class="mode-chip mode-name"></span> <small>CAREER</small></h2>
     <div class="table-wrap"><table id="ranking"></table></div>
   </section>
 
@@ -54,6 +55,11 @@
     <h2 id="editorTitle">新增一日紀錄</h2>
     <div class="row">
       <label>日期 <input type="date" id="edDate" required></label>
+      <fieldset class="mode-pick">
+        <legend>類型</legend>
+        <label><input type="radio" name="edMode" value="league"> 週賽</label>
+        <label><input type="radio" name="edMode" value="personal"> 個人</label>
+      </fieldset>
       <label class="grow">地點／備註 <input type="text" id="edNote" placeholder="例如：XX 保齡球館"></label>
     </div>
     <div class="table-wrap"><table id="edGrid" class="grid"></table></div>
@@ -112,7 +118,7 @@
 
 <datalist id="playerList"></datalist>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=20261202o"></script>
-<script src="app.js?v=20261202o"></script>
+<script src="config.js?v=20261202p"></script>
+<script src="app.js?v=20261202p"></script>
 </body>
 </html>

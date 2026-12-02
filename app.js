@@ -1,6 +1,13 @@
 "use strict";
 
-let data = { sessions: [] };      // { sessions: [{ date, note, scores: { 選手: [分數|null, ...] } }] }
+let allSessions = [];             // 所有紀錄 [{ date, mode, note, scores: { 選手: [分數|null, ...] } }]
+let data = { sessions: [] };      // 目前模式篩選後的紀錄（畫面統計都用這個）
+
+// 模式：league = 週賽、personal = 個人、all = 全部
+const MODES = { league: "週賽", personal: "個人", all: "全部" };
+const urlMode = new URLSearchParams(location.search).get("mode");
+let viewMode = MODES[urlMode] ? urlMode : (MODES[localStorage.getItem("bowling-mode")] ? localStorage.getItem("bowling-mode") : "all");
+const keyOf = (s) => `${s.date}|${s.mode}`;
 let sortKey = "avg", sortDir = -1;
 let editingIndex = -1;
 
@@ -44,7 +51,7 @@ async function load() {
 }
 
 async function fetchRemote() {
-  const { data: rows, error } = await sb.from("sessions").select("date, note, scores").order("date", { ascending: false });
+  const { data: rows, error } = await sb.from("sessions").select("*").order("date", { ascending: false });
   if (error) {
     console.error(error);
     await loadBackup();
@@ -52,7 +59,7 @@ async function fetchRemote() {
     return;
   }
   online = true;
-  data = normalize({ sessions: rows });
+  allSessions = normalize({ sessions: rows }).sessions;
   notice("");
   render();
 }
@@ -61,7 +68,7 @@ async function loadBackup() {
   online = false;
   try {
     const res = await fetch("data.json", { cache: "no-store" });
-    if (res.ok) data = normalize(await res.json());
+    if (res.ok) allSessions = normalize(await res.json()).sessions;
   } catch (e) { /* 以 file:// 開啟時無法 fetch，略過 */ }
   render();
 }
@@ -76,24 +83,25 @@ function normalize(d) {
   return {
     sessions: sessions.map((s) => ({
       date: String(s.date || ""),
+      mode: s.mode === "league" ? "league" : "personal",
       note: String(s.note || ""),
       scores: Object.fromEntries(Object.entries(s.scores || {}).map(([k, v]) => [k, (v || []).map((x) => (x === null || x === "" ? null : Number(x)))])),
     })).sort((a, b) => b.date.localeCompare(a.date)),
   };
 }
 
-// 寫入資料庫：先新增／更新，再刪除（避免改日期時資料遺失）
+// 寫入資料庫：先新增／更新，再刪除（避免改日期／類型時資料遺失）
 async function persist(upserts = [], deletes = []) {
   if (!sb || !isEditor) { alert("請先以管理員身分登入。"); return false; }
   document.body.classList.add("busy");
   try {
     if (upserts.length) {
-      const rows = upserts.map((x) => ({ date: x.date, note: x.note, scores: x.scores }));
-      const { error } = await sb.from("sessions").upsert(rows, { onConflict: "date" });
+      const rows = upserts.map((x) => ({ date: x.date, mode: x.mode, note: x.note, scores: x.scores }));
+      const { error } = await sb.from("sessions").upsert(rows, { onConflict: "date,mode" });
       if (error) throw error;
     }
-    if (deletes.length) {
-      const { error } = await sb.from("sessions").delete().in("date", deletes);
+    for (const d of deletes) {  // d = { date, mode }
+      const { error } = await sb.from("sessions").delete().eq("date", d.date).eq("mode", d.mode);
       if (error) throw error;
     }
     await fetchRemote();
@@ -137,11 +145,28 @@ if (sb) {
   $("#btnLogout").onclick = () => sb.auth.signOut();
 }
 
+/* ---------- 模式切換 ---------- */
+function renderModeTabs() {
+  const count = (m) => (m === "all" ? allSessions.length : allSessions.filter((s) => s.mode === m).length);
+  $("#modeTabs").innerHTML = ["league", "personal", "all"].map((m) =>
+    `<button type="button" data-mode="${m}" class="${m === viewMode ? "on" : ""}">${MODES[m]}<span>${count(m)}</span></button>`).join("");
+  $("#modeTabs").querySelectorAll("button").forEach((b) => b.onclick = () => {
+    viewMode = b.dataset.mode;
+    localStorage.setItem("bowling-mode", viewMode);
+    const u = new URL(location.href);
+    u.searchParams.set("mode", viewMode);
+    history.replaceState(null, "", u);
+    render();
+  });
+  document.querySelectorAll(".mode-name").forEach((el) => el.textContent = MODES[viewMode]);
+}
+const modeTag = (m) => `<span class="mode-tag ${m}">${MODES[m]}</span>`;
+
 /* ---------- 統計 ---------- */
-function playerStats() {
+function playerStats(sessions = data.sessions) {
   const map = new Map();
   // 由舊到新，方便算近期
-  [...data.sessions].reverse().forEach((s) => {
+  [...sessions].reverse().forEach((s) => {
     for (const [name, arr] of Object.entries(s.scores)) {
       const g = valid(arr);
       if (!g.length) continue;
@@ -172,6 +197,8 @@ function playerStats() {
 
 /* ---------- 畫面 ---------- */
 function render() {
+  data = { sessions: viewMode === "all" ? allSessions : allSessions.filter((s) => s.mode === viewMode) };
+  renderModeTabs();
   const stats = playerStats();
   renderSummary();
   renderRanking(stats);
@@ -246,7 +273,7 @@ const openMonths = new Set(); // 使用者展開的月份（重新繪製時保�
 function renderMonths() {
   const el = $("#months");
   if (!el) return;
-  if (!data.sessions.length) { el.innerHTML = `<div class="table-wrap"><div class="empty">尚無紀錄。</div></div>`; return; }
+  if (!data.sessions.length) { el.innerHTML = `<div class="table-wrap"><div class="empty">${viewMode === "all" ? "尚無紀錄。" : `「${MODES[viewMode]}」目前還沒有紀錄。`}</div></div>`; return; }
   // 依月份分組（data.sessions 已由新到舊排序）
   const groups = new Map();
   data.sessions.forEach((s, idx) => {
@@ -351,7 +378,7 @@ function sessionHtml(s, idx) {
   }).join("");
   const foot = `<tfoot><tr><td>各局均分</td>${gameAvgs}<td>${sum(dayAll)}</td><td>${fmt(sum(dayAll) / dayAll.length)}</td></tr></tfoot>`;
   return `<div class="session">
-    <div class="session-head"><h3>${esc(s.date)}</h3><span class="meta">${esc(s.note)}${s.note ? "・" : ""}${rows.length} 人・${dayAll.length} 局</span>
+    <div class="session-head"><h3>${esc(s.date)}</h3>${modeTag(s.mode)}<span class="meta">${esc(s.note)}${s.note ? "・" : ""}${rows.length} 人・${dayAll.length} 局</span>
     <button class="edit-only" data-edit="${idx}">編輯</button></div>
     <div class="table-wrap"><table><thead>${head}</thead><tbody>${body}</tbody>${foot}</table></div></div>`;
 }
@@ -421,7 +448,7 @@ function openPlayer(name) {
       return `<td class="${cls}">${typeof v === "number" ? v : "—"}</td>`;
     }).join("")}<td>${d.tot}</td><td class="${d.avg === bestDay ? "best" : "strong"}">${fmt(d.avg)}</td><td>${d.place} / ${d.people}</td></tr>`).join("") + `</tbody></table>`;
 
-  $("#pName").textContent = name;
+  $("#pName").innerHTML = `${esc(name)} ${modeTag(viewMode)}`;
   $("#pBody").innerHTML = `
     <div class="cards">${cards.map(([l, v, sub]) => `<div class="card"><div class="label">${l}</div><div class="value">${v}</div><div class="sub">${esc(sub)}</div></div>`).join("")}</div>
     <h3>每月均分</h3><div class="table-wrap">${monthTable}</div>
@@ -442,6 +469,7 @@ function openEditor(idx = -1) {
     const s = data.sessions[idx];
     $("#editorTitle").textContent = `編輯 ${s.date}`;
     $("#edDate").value = s.date;
+    setEdMode(s.mode);
     $("#edNote").value = s.note;
     edRows = Object.entries(s.scores).map(([name, a]) => ({ name, scores: a.map((v) => (v == null ? "" : String(v))) }));
     edGames = Math.max(1, ...edRows.map((r) => r.scores.length));
@@ -449,6 +477,7 @@ function openEditor(idx = -1) {
   } else {
     $("#editorTitle").textContent = "新增一日紀錄";
     $("#edDate").value = new Date().toLocaleDateString("sv-SE");
+    setEdMode(viewMode === "personal" ? "personal" : "league");
     $("#edNote").value = data.sessions[0]?.note || "";
     // 預設帶入上一次出席的選手
     const last = data.sessions[0] ? Object.keys(data.sessions[0].scores) : [];
@@ -459,6 +488,9 @@ function openEditor(idx = -1) {
   drawGrid();
   $("#editor").showModal();
 }
+
+function setEdMode(m) { document.querySelectorAll('input[name="edMode"]').forEach((r) => r.checked = r.value === m); }
+const getEdMode = () => document.querySelector('input[name="edMode"]:checked')?.value || "league";
 
 function drawGrid() {
   const t = $("#edGrid");
@@ -504,8 +536,10 @@ $("#edRemoveGame").onclick = () => {
 };
 $("#edCancel").onclick = () => $("#editor").close();
 $("#edDelete").onclick = async () => {
-  if (editingIndex < 0 || !confirm(`確定刪除 ${data.sessions[editingIndex].date} 的紀錄？`)) return;
-  if (await persist([], [data.sessions[editingIndex].date])) $("#editor").close();
+  if (editingIndex < 0) return;
+  const s = data.sessions[editingIndex];
+  if (!confirm(`確定刪除 ${s.date}（${MODES[s.mode]}）的紀錄？`)) return;
+  if (await persist([], [{ date: s.date, mode: s.mode }])) $("#editor").close();
 };
 
 $("#editorForm").onsubmit = async (e) => {
@@ -527,12 +561,13 @@ $("#editorForm").onsubmit = async (e) => {
     scores[name] = arr;
   }
   if (!Object.keys(scores).length) return err("至少要輸入一位選手的分數。");
-  const dup = data.sessions.findIndex((s, i) => s.date === date && i !== editingIndex);
-  if (dup >= 0 && !confirm(`${date} 已有紀錄，要覆蓋嗎？`)) return;
-  const session = { date, note: $("#edNote").value.trim(), scores };
-  // 編輯時改了日期：新日期寫入後，刪掉舊日期
-  const oldDate = editingIndex >= 0 ? data.sessions[editingIndex].date : null;
-  const deletes = oldDate && oldDate !== date ? [oldDate] : [];
+  const mode = getEdMode();
+  const old = editingIndex >= 0 ? data.sessions[editingIndex] : null;
+  const dup = allSessions.some((s) => s.date === date && s.mode === mode && s !== old);
+  if (dup && !confirm(`${date} 已有「${MODES[mode]}」紀錄，要覆蓋嗎？`)) return;
+  const session = { date, mode, note: $("#edNote").value.trim(), scores };
+  // 編輯時改了日期或類型：新資料寫入後，刪掉舊的那筆
+  const deletes = old && keyOf(old) !== keyOf(session) ? [{ date: old.date, mode: old.mode }] : [];
   if (await persist([session], deletes)) $("#editor").close();
 };
 
@@ -540,7 +575,7 @@ $("#editorForm").onsubmit = async (e) => {
 let plNames = [];
 
 function openPlayers() {
-  const stats = playerStats().sort((a, b) => a.name.localeCompare(b.name, "zh-Hant"));
+  const stats = playerStats(allSessions).sort((a, b) => a.name.localeCompare(b.name, "zh-Hant"));
   if (!stats.length) return alert("目前沒有選手。");
   plNames = stats.map((p) => p.name);
   $("#plError").textContent = "";
@@ -565,7 +600,7 @@ $("#playersForm").onsubmit = async (e) => {
   const changed = Object.entries(map).filter(([o, n]) => o !== n);
   if (!changed.length) { $("#players").close(); return; }
   // 檢查合併衝突：同一天兩個舊名對應到同一個新名
-  for (const s of data.sessions) {
+  for (const s of allSessions) {
     const seen = {};
     for (const name of Object.keys(s.scores)) {
       const n = map[name] ?? name;
@@ -576,7 +611,7 @@ $("#playersForm").onsubmit = async (e) => {
   const merged = new Set(Object.values(map)).size < Object.keys(map).length;
   if (merged && !confirm("有選手會被合併成同一人，確定嗎？")) return;
   // 只更新有出現被改名選手的日期
-  const affected = data.sessions
+  const affected = allSessions
     .filter((s) => Object.keys(s.scores).some((n) => map[n] && map[n] !== n))
     .map((s) => ({ ...s, scores: Object.fromEntries(Object.entries(s.scores).map(([n, a]) => [map[n] ?? n, a])) }));
   if (await persist(affected)) $("#players").close();
@@ -585,7 +620,7 @@ $("#playersForm").onsubmit = async (e) => {
 /* ---------- 匯出備份 / 匯入 ---------- */
 $("#btnNew").onclick = () => openEditor();
 $("#btnExport").onclick = () => {
-  const blob = new Blob([JSON.stringify(data, null, 2) + "\n"], { type: "application/json" });
+  const blob = new Blob([JSON.stringify({ sessions: allSessions }, null, 2) + "\n"], { type: "application/json" });
   const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: `bowling-backup-${new Date().toLocaleDateString("sv-SE")}.json` });
   a.click();
   URL.revokeObjectURL(a.href);
@@ -597,7 +632,7 @@ $("#fileImport").onchange = async (e) => {
   let incoming;
   try { incoming = normalize(JSON.parse(await f.text())); } catch { return alert("檔案格式不正確。"); }
   if (!incoming.sessions.length) return alert("檔案裡沒有任何紀錄。");
-  const overlap = incoming.sessions.filter((s) => data.sessions.some((x) => x.date === s.date)).length;
+  const overlap = incoming.sessions.filter((s) => allSessions.some((x) => keyOf(x) === keyOf(s))).length;
   if (!confirm(`將匯入 ${incoming.sessions.length} 天的紀錄${overlap ? `，其中 ${overlap} 天會覆蓋現有資料` : ""}。確定嗎？`)) return;
   await persist(incoming.sessions);
 };
