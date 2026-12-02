@@ -7,10 +7,16 @@ let siteData = { sessions: [] };  // data.json 原始內容
 let sortKey = "avg", sortDir = -1;
 let editingIndex = -1;
 
+// 網址加上 ?edit 才顯示編輯功能；一般瀏覽只顯示網站上的 data.json
+const EDIT_MODE = new URLSearchParams(location.search).has("edit");
+document.body.classList.toggle("view-mode", !EDIT_MODE);
+
 const $ = (sel) => document.querySelector(sel);
 const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const fmt = (n, d = 1) => (n == null || isNaN(n) ? "—" : n.toFixed(d));
 const sum = (a) => a.reduce((x, y) => x + y, 0);
+const plink = (n) => `<a class="plink" href="#p=${encodeURIComponent(n)}">${esc(n)}</a>`;
+const monthLabel = (m) => `${m.slice(0, 4)} 年 ${+m.slice(5)} 月`;
 const valid = (arr) => (arr || []).filter((v) => typeof v === "number" && !isNaN(v));
 
 /* ---------- 資料載入 / 儲存 ---------- */
@@ -19,9 +25,10 @@ async function load() {
     const res = await fetch("data.json", { cache: "no-store" });
     if (res.ok) siteData = normalize(await res.json());
   } catch (e) { /* 以 file:// 開啟時無法 fetch，略過 */ }
-  const local = localStorage.getItem(LS_KEY);
+  const local = EDIT_MODE ? localStorage.getItem(LS_KEY) : null;
   data = local ? normalize(JSON.parse(local)) : structuredClone(siteData);
   render();
+  routeHash();
 }
 
 function normalize(d) {
@@ -79,7 +86,7 @@ function playerStats() {
 
 /* ---------- 畫面 ---------- */
 function render() {
-  $("#localNotice").hidden = !localStorage.getItem(LS_KEY);
+  $("#localNotice").hidden = !EDIT_MODE || !localStorage.getItem(LS_KEY);
   const stats = playerStats();
   renderSummary(stats);
   renderRanking(stats);
@@ -112,7 +119,7 @@ const COLS = [
 
 function renderRanking(stats) {
   const t = $("#ranking");
-  if (!stats.length) { t.innerHTML = `<tr><td class="empty">尚無資料，按「新增一日紀錄」開始。</td></tr>`; return; }
+  if (!stats.length) { t.innerHTML = `<tr><td class="empty">尚無資料。</td></tr>`; return; }
   stats.sort((a, b) => {
     const x = a[sortKey], y = b[sortKey];
     return (typeof x === "string" ? x.localeCompare(y, "zh-Hant") : x - y) * sortDir;
@@ -121,7 +128,7 @@ function renderRanking(stats) {
   t.innerHTML =
     `<thead><tr><th>#</th>${COLS.map(([k, l]) => `<th class="sortable ${k === sortKey ? "sorted" : ""}" data-k="${k}">${l}${k === sortKey ? (sortDir < 0 ? " ▼" : " ▲") : ""}</th>`).join("")}</tr></thead><tbody>` +
     stats.map((p, i) => `<tr><td>${i + 1}</td>
-      <td style="text-align:left">${esc(p.name)}</td>
+      <td style="text-align:left">${plink(p.name)}</td>
       <td class="${p.avg === best ? "best" : "strong"}">${fmt(p.avg)}</td>
       <td>${fmt(p.recent)}</td><td>${p.count}</td><td>${p.days}</td><td>${p.total}</td>
       <td>${p.high}</td><td>${p.low}</td><td>${p.bestSeries}</td><td>${p.over200}</td></tr>`).join("") + "</tbody>";
@@ -137,7 +144,7 @@ const openMonths = new Set(); // 使用者展開的月份（重新繪製時保�
 function renderMonths() {
   const el = $("#months");
   if (!el) return;
-  if (!data.sessions.length) { el.innerHTML = `<div class="table-wrap"><div class="empty">尚無紀錄，按「新增一日紀錄」開始。</div></div>`; return; }
+  if (!data.sessions.length) { el.innerHTML = `<div class="table-wrap"><div class="empty">尚無紀錄。</div></div>`; return; }
   // 依月份分組（data.sessions 已由新到舊排序）
   const groups = new Map();
   data.sessions.forEach((s, idx) => {
@@ -145,15 +152,41 @@ function renderMonths() {
     if (!groups.has(m)) groups.set(m, []);
     groups.get(m).push({ s, idx });
   });
-  el.innerHTML = [...groups.entries()].map(([m, list]) => monthHtml(m, list)).join("");
+  // 各月每位選手的均分，供「較上月」比較
+  const keys = [...groups.keys()];  // 新到舊
+  const avgOf = new Map(keys.map((m) => [m, monthPlayerAvgs(groups.get(m))]));
+  el.innerHTML = keys.map((m, i) => monthHtml(m, groups.get(m), avgOf, keys.slice(i + 1))).join("");
   el.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => openEditor(+b.dataset.edit));
   el.querySelectorAll("details[data-month]").forEach((d) => d.ontoggle = () => {
     d.open ? openMonths.add(d.dataset.month) : openMonths.delete(d.dataset.month);
   });
 }
 
-function monthHtml(m, list) {
-  const label = `${m.slice(0, 4)} 年 ${+m.slice(5)} 月`;
+function monthPlayerAvgs(list) {
+  const g = new Map();
+  list.forEach(({ s }) => Object.entries(s.scores).forEach(([n, a]) => {
+    const v = valid(a);
+    if (v.length) g.set(n, (g.get(n) || []).concat(v));
+  }));
+  const res = new Map([...g].map(([n, v]) => [n, sum(v) / v.length]));
+  const all = [...g.values()].flat();
+  res.set("\u0000全體", all.length ? sum(all) / all.length : NaN);
+  return res;
+}
+
+// 與該選手「上一個有打球的月份」比較
+function diffHtml(name, avg, avgOf, olderMonths) {
+  const pm = olderMonths.find((k) => avgOf.get(k).has(name));
+  if (!pm) return { html: `<span class="muted">—</span>`, diff: null };
+  const d = avg - avgOf.get(pm).get(name);
+  const r = Math.round(d * 10) / 10;
+  const cls = r > 0 ? "up" : r < 0 ? "down" : "muted";
+  const arrow = r > 0 ? "↑" : r < 0 ? "↓" : "＝";
+  return { html: `<span class="${cls}" title="與 ${monthLabel(pm)} 比較">${arrow} ${fmt(Math.abs(r))}</span>`, diff: d };
+}
+
+function monthHtml(m, list, avgOf, olderMonths) {
+  const label = monthLabel(m);
   const map = new Map();
   list.forEach(({ s }) => {
     for (const [name, arr] of Object.entries(s.scores)) {
@@ -173,15 +206,19 @@ function monthHtml(m, list) {
   const all = rows.flatMap((r) => r.games);
   const bestAvg = rows[0]?.avg;
   const monthHigh = Math.max(...all);
+  rows.forEach((r) => Object.assign(r, { cmp: diffHtml(r.name, r.avg, avgOf, olderMonths) }));
+  const allCmp = diffHtml("\u0000全體", sum(all) / all.length, avgOf, olderMonths);
+  const improved = rows.filter((r) => r.cmp.diff > 0).sort((a, b) => b.cmp.diff - a.cmp.diff)[0];
+  const badge = improved ? `<span class="badge">🏅 本月進步最多：${plink(improved.name)} ↑ ${fmt(improved.cmp.diff)}</span>` : "";
   const table = `<table>
-    <thead><tr><th>#</th><th>選手</th><th>${+m.slice(5)} 月均分</th><th>${+m.slice(5)} 月總分</th><th>局數</th><th>出席日數</th><th>最高局</th><th>最低局</th><th>單日最高總分</th><th>200+ 局數</th></tr></thead>
-    <tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td style="text-align:left">${esc(r.name)}</td>
-      <td class="${r.avg === bestAvg ? "best" : "strong"}">${fmt(r.avg)}</td><td>${r.total}</td><td>${r.games.length}</td><td>${r.days}</td>
+    <thead><tr><th>#</th><th>選手</th><th>${+m.slice(5)} 月均分</th><th>較上月</th><th>${+m.slice(5)} 月總分</th><th>局數</th><th>出席日數</th><th>最高局</th><th>最低局</th><th>單日最高總分</th><th>200+ 局數</th></tr></thead>
+    <tbody>${rows.map((r, i) => `<tr><td>${i + 1}</td><td style="text-align:left">${plink(r.name)}</td>
+      <td class="${r.avg === bestAvg ? "best" : "strong"}">${fmt(r.avg)}</td><td>${r.cmp.html}</td><td>${r.total}</td><td>${r.games.length}</td><td>${r.days}</td>
       <td class="${r.high === monthHigh ? "best" : ""}">${r.high}</td><td>${r.low}</td><td>${r.bestSeries}</td><td>${r.over200}</td></tr>`).join("")}</tbody>
-    <tfoot><tr><td></td><td style="text-align:left">全體</td><td>${fmt(sum(all) / all.length)}</td><td>${sum(all)}</td><td>${all.length}</td><td>${list.length}</td><td>${monthHigh}</td><td>${Math.min(...all)}</td><td></td><td>${all.filter((x) => x >= 200).length}</td></tr></tfoot>
+    <tfoot><tr><td></td><td style="text-align:left">全體</td><td>${fmt(sum(all) / all.length)}</td><td>${allCmp.html}</td><td>${sum(all)}</td><td>${all.length}</td><td>${list.length}</td><td>${monthHigh}</td><td>${Math.min(...all)}</td><td></td><td>${all.filter((x) => x >= 200).length}</td></tr></tfoot>
   </table>`;
   return `<section class="month">
-    <h2>${label}</h2>
+    <div class="month-head"><h2>${label}</h2>${badge}</div>
     <div class="table-wrap">${table}</div>
     <details data-month="${m}" ${openMonths.has(m) ? "open" : ""}>
       <summary>每日打球明細（${list.length} 天）</summary>
@@ -202,7 +239,7 @@ function sessionHtml(s, idx) {
   const head = `<tr><th>選手</th>${Array.from({ length: nGames }, (_, i) => `<th>第 ${i + 1} 局</th>`).join("")}<th>總分</th><th>均分</th></tr>`;
   // 每局（每欄）的最高分
   const gameHigh = Array.from({ length: nGames }, (_, i) => Math.max(...valid(rows.map((r) => r.a[i]))));
-  const body = rows.map((r) => `<tr><td>${esc(r.n)}</td>${Array.from({ length: nGames }, (_, i) => {
+  const body = rows.map((r) => `<tr><td>${plink(r.n)}</td>${Array.from({ length: nGames }, (_, i) => {
     const v = r.a[i];
     const cls = typeof v !== "number" ? "" : v === dayHigh ? "day-high" : v === gameHigh[i] ? "game-high" : "";
     return `<td class="${cls}">${typeof v === "number" ? v : "—"}</td>`;
@@ -214,8 +251,85 @@ function sessionHtml(s, idx) {
   const foot = `<tfoot><tr><td>各局均分</td>${gameAvgs}<td>${sum(dayAll)}</td><td>${fmt(sum(dayAll) / dayAll.length)}</td></tr></tfoot>`;
   return `<div class="session">
     <div class="session-head"><h3>${esc(s.date)}</h3><span class="meta">${esc(s.note)}${s.note ? "・" : ""}${rows.length} 人・${dayAll.length} 局</span>
-    <button data-edit="${idx}">編輯</button></div>
+    <button class="edit-only" data-edit="${idx}">編輯</button></div>
     <div class="table-wrap"><table><thead>${head}</thead><tbody>${body}</tbody>${foot}</table></div></div>`;
+}
+
+/* ---------- 個人頁面 ---------- */
+function routeHash() {
+  const m = location.hash.match(/^#p=(.+)$/);
+  if (m) openPlayer(decodeURIComponent(m[1]));
+  else if ($("#player").open) $("#player").close();
+}
+window.addEventListener("hashchange", routeHash);
+$("#player").addEventListener("close", () => {
+  if (location.hash.startsWith("#p=")) history.replaceState(null, "", location.pathname + location.search);
+});
+$("#pClose").onclick = () => $("#player").close();
+
+function openPlayer(name) {
+  const stats = playerStats().sort((a, b) => b.avg - a.avg);
+  const p = stats.find((x) => x.name === name);
+  if (!p) return;
+  const rank = stats.indexOf(p) + 1;
+  // 每次打球紀錄（新到舊）
+  const days = data.sessions.filter((s) => valid(s.scores[name]).length).map((s) => {
+    const a = s.scores[name], g = valid(a);
+    const avgs = Object.values(s.scores).map(valid).filter((v) => v.length).map((v) => sum(v) / v.length).sort((x, y) => y - x);
+    const avg = sum(g) / g.length;
+    return { s, a, g, avg, tot: sum(g), place: avgs.indexOf(avg) + 1, people: avgs.length };
+  });
+  let highDate = "", seriesDate = "";
+  days.forEach((d) => {
+    if (!highDate && d.g.includes(p.high)) highDate = d.s.date;
+    if (!seriesDate && d.tot === p.bestSeries) seriesDate = d.s.date;
+  });
+  // 每月
+  const months = new Map();
+  [...days].reverse().forEach((d) => {
+    const m = d.s.date.slice(0, 7);
+    if (!months.has(m)) months.set(m, { m, games: [], days: 0 });
+    const x = months.get(m);
+    x.games.push(...d.g); x.days++;
+  });
+  const mlist = [...months.values()].map((x) => ({ ...x, avg: sum(x.games) / x.games.length, total: sum(x.games), high: Math.max(...x.games) }));
+  mlist.forEach((x, i) => x.diff = i ? x.avg - mlist[i - 1].avg : null);
+  mlist.reverse();
+  const bestMonth = Math.max(...mlist.map((x) => x.avg));
+
+  const cards = [
+    ["生涯均分", fmt(p.avg), `排名 ${rank} / ${stats.length}`],
+    ["生涯總分", p.total, `${p.count} 局・${p.days} 天`],
+    ["近 3 次均分", fmt(p.recent), ""],
+    ["最高局", p.high, highDate],
+    ["單日最高總分", p.bestSeries, seriesDate],
+    ["200+ 局數", p.over200, p.count ? `占 ${fmt((p.over200 / p.count) * 100)}%` : ""],
+  ];
+  const diffCell = (d) => {
+    if (d == null) return `<td><span class="muted">—</span></td>`;
+    const r = Math.round(d * 10) / 10;
+    return `<td><span class="${r > 0 ? "up" : r < 0 ? "down" : "muted"}">${r > 0 ? "↑" : r < 0 ? "↓" : "＝"} ${fmt(Math.abs(r))}</span></td>`;
+  };
+  const monthTable = `<table><thead><tr><th>月份</th><th>月均分</th><th>較上月</th><th>月總分</th><th>局數</th><th>出席日數</th><th>最高局</th></tr></thead><tbody>` +
+    mlist.map((x) => `<tr><td>${monthLabel(x.m)}</td><td class="${x.avg === bestMonth ? "best" : "strong"}">${fmt(x.avg)}</td>${diffCell(x.diff)}<td>${x.total}</td><td>${x.games.length}</td><td>${x.days}</td><td>${x.high}</td></tr>`).join("") + `</tbody></table>`;
+  const nGames = Math.max(...days.map((d) => d.a.length));
+  const bestDay = Math.max(...days.map((d) => d.avg));
+  const dayTable = `<table><thead><tr><th>日期</th>${Array.from({ length: nGames }, (_, i) => `<th>第 ${i + 1} 局</th>`).join("")}<th>總分</th><th>均分</th><th>當日名次</th></tr></thead><tbody>` +
+    days.map((d) => `<tr><td>${esc(d.s.date)}</td>${Array.from({ length: nGames }, (_, i) => {
+      const v = d.a[i];
+      const cls = typeof v !== "number" ? "" : v === p.high ? "day-high" : v >= 200 ? "game-high" : "";
+      return `<td class="${cls}">${typeof v === "number" ? v : "—"}</td>`;
+    }).join("")}<td>${d.tot}</td><td class="${d.avg === bestDay ? "best" : "strong"}">${fmt(d.avg)}</td><td>${d.place} / ${d.people}</td></tr>`).join("") + `</tbody></table>`;
+
+  $("#pName").textContent = name;
+  $("#pBody").innerHTML = `
+    <div class="cards">${cards.map(([l, v, sub]) => `<div class="card"><div class="label">${l}</div><div class="value">${v}</div><div class="sub">${esc(sub)}</div></div>`).join("")}</div>
+    <h3>每月均分</h3><div class="table-wrap">${monthTable}</div>
+    <h3>每次打球紀錄</h3>
+    <p class="color-key"><span class="day-high">■</span> 個人最高局　<span class="game-high">■</span> 200 分以上</p>
+    <div class="table-wrap">${dayTable}</div>`;
+  if (!$("#player").open) $("#player").showModal();
+  $("#player").scrollTop = 0;
 }
 
 /* ---------- 編輯器 ---------- */
