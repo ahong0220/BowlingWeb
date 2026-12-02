@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
-<link rel="stylesheet" href="style.css?v=20261202q">
+<link rel="stylesheet" href="style.css?v=20261202r">
 </head>
 <body>
 <header>
@@ -68,7 +68,7 @@
       <button type="button" id="edAddGame">＋ 一局</button>
       <button type="button" id="edRemoveGame">－ 一局</button>
     </div>
-    <p class="hint">分數範圍 0–300，沒打的局留空即可。週賽的「加分」會加進該選手的每一局（填實際分數即可）。</p>
+    <p class="hint">分數範圍 0–300，沒打的局留空即可。週賽的「加分」只用於該場排名（每局加上加分），不計入均分、總分等統計。</p>
     <p id="edError" class="error"></p>
     <div class="row end">
       <button type="button" id="edDelete" class="danger">刪除此日</button>
@@ -118,7 +118,7 @@
 
 <datalist id="playerList"></datalist>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=20261202q"></script>
-<script src="app.js?v=20261202q"></script>
+<script src="config.js?v=20261202r"></script>
+<script src="app.js?v=20261202r"></script>
 </body>
 </html>

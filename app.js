@@ -161,16 +161,16 @@ function renderModeTabs() {
   });
   document.querySelectorAll(".mode-name").forEach((el) => el.textContent = MODES[viewMode]);
 }
-// 週賽：每局分數 = 實際分數 + 加分（raw 保留實際分數，供編輯與顯示）
-function withBonus(s) {
-  const b = s.mode === "league" ? s.bonus : {};
-  return {
-    ...s, raw: s.scores,
-    scores: Object.fromEntries(Object.entries(s.scores).map(([n, a]) => [n, a.map((v) => (typeof v === "number" ? v + (b[n] || 0) : v))])),
-  };
-}
+// 週賽加分：只用於該場週賽的排名（加分後總分 = 實際總分 + 加分 × 局數），不計入任何統計
 const bonusOf = (s, n) => (s.mode === "league" ? s.bonus[n] || 0 : 0);
 // 選手最近一次週賽的加分（新增紀錄時自動帶入）
+// 某場紀錄的名次：週賽依加分後總分，個人依均分；回傳 Map(選手 → { place, people, hcp })
+function placesOf(s) {
+  const rows = Object.entries(s.scores).map(([n, a]) => ({ n, g: valid(a) })).filter((r) => r.g.length)
+    .map((r) => ({ n: r.n, key: s.mode === "league" ? sum(r.g) + bonusOf(s, r.n) * r.g.length : sum(r.g) / r.g.length }));
+  const sorted = rows.map((r) => r.key).sort((x, y) => y - x);
+  return new Map(rows.map((r) => [r.n, { place: sorted.indexOf(r.key) + 1, people: rows.length, hcp: r.key }]));
+}
 const lastBonus = (n) => allSessions.find((s) => s.mode === "league" && n in s.scores)?.bonus[n] ?? "";
 const modeTag = (m) => `<span class="mode-tag ${m}">${MODES[m]}</span>`;
 
@@ -209,7 +209,7 @@ function playerStats(sessions = data.sessions) {
 
 /* ---------- 畫面 ---------- */
 function render() {
-  data = { sessions: (viewMode === "all" ? allSessions : allSessions.filter((s) => s.mode === viewMode)).map(withBonus) };
+  data = { sessions: (viewMode === "all" ? allSessions : allSessions.filter((s) => s.mode === viewMode)) };
   renderModeTabs();
   const stats = playerStats();
   renderSummary();
@@ -362,38 +362,47 @@ function monthHtml(m, list, avgOf, olderMonths) {
     <div class="table-wrap">${table}</div>
     <details data-month="${m}" ${openMonths.has(m) ? "open" : ""}>
       <summary>每日打球明細（${list.length} 筆）</summary>
-      <p class="color-key"><span><span class="game-high">■</span> 該局最高分</span><span><span class="day-high">■</span> 當日最高分</span>${list.some(({ s }) => s.mode === "league" && Object.keys(s.bonus).length) ? `<span><span class="bonus">+N</span> 週賽加分（分數已含加分）</span>` : ""}</p>
+      <p class="color-key"><span><span class="game-high">■</span> 該局最高分</span><span><span class="day-high">■</span> 當日最高分</span>${list.some(({ s }) => s.mode === "league" && Object.keys(s.bonus).length) ? `<span><span class="bonus">+N</span> 週賽加分（只用於該場排名，不計入統計）</span>` : ""}</p>
       ${list.map(({ s, idx }) => sessionHtml(s, idx)).join("")}
     </details>
   </section>`;
 }
 
 function sessionHtml(s, idx) {
+  const league = s.mode === "league";
   const players = Object.entries(s.scores).filter(([, a]) => valid(a).length);
   const nGames = Math.max(0, ...players.map(([, a]) => a.length));
   const dayAll = players.flatMap(([, a]) => valid(a));
   const dayHigh = Math.max(...dayAll);
-  const rows = players.map(([n, a]) => ({ n, a, g: valid(a) })).map((r) => ({ ...r, tot: sum(r.g), avg: sum(r.g) / r.g.length }))
-    .sort((p, q) => q.avg - p.avg);
-  const bestAvg = rows[0]?.avg;
-  const head = `<tr><th>選手</th>${Array.from({ length: nGames }, (_, i) => `<th>第 ${i + 1} 局</th>`).join("")}<th>總分</th><th>均分</th></tr>`;
-  // 每局（每欄）的最高分
+  const places = placesOf(s);
+  const rows = players.map(([n, a]) => ({ n, a, g: valid(a) }))
+    .map((r) => ({ ...r, tot: sum(r.g), avg: sum(r.g) / r.g.length, b: bonusOf(s, r.n), pl: places.get(r.n) }))
+    .map((r) => ({ ...r, hcp: r.tot + r.b * r.g.length }))
+    .sort((p, q) => (league ? q.hcp - p.hcp : q.avg - p.avg));
+  const bestAvg = Math.max(...rows.map((r) => r.avg));
   const gameHigh = Array.from({ length: nGames }, (_, i) => Math.max(...valid(rows.map((r) => r.a[i]))));
-  const body = rows.map((r) => `<tr><td>${plink(r.n)}${bonusOf(s, r.n) ? `<span class="bonus">+${bonusOf(s, r.n)}</span>` : ""}</td>${Array.from({ length: nGames }, (_, i) => {
-    const v = r.a[i];
-    const cls = typeof v !== "number" ? "" : v === dayHigh ? "day-high" : v === gameHigh[i] ? "game-high" : "";
-    const tip = typeof v === "number" && bonusOf(s, r.n) ? ` title="實際 ${s.raw[r.n][i]} ＋ 加分 ${bonusOf(s, r.n)}"` : "";
-    return `<td class="${cls}"${tip}>${typeof v === "number" ? v : "—"}</td>`;
-  }).join("")}<td>${r.tot}</td><td class="${r.avg === bestAvg ? "best" : "strong"}">${fmt(r.avg)}</td></tr>`).join("");
-  const gameAvgs = Array.from({ length: nGames }, (_, i) => {
+  const games = Array.from({ length: nGames }, (_, i) => i);
+  const head = `<tr>${league ? "<th>名次</th>" : ""}<th>選手</th>${league ? "<th>加分</th>" : ""}${games.map((i) => `<th>第 ${i + 1} 局</th>`).join("")}<th>總分</th><th>均分</th>${league ? '<th class="hcp-h">加分後總分</th>' : ""}</tr>`;
+  const body = rows.map((r) => `<tr class="${league && r.pl.place === 1 ? "top1" : ""}">
+    ${league ? `<td>${medal(r.pl.place - 1)}</td>` : ""}
+    <td>${plink(r.n)}</td>
+    ${league ? `<td>${r.b ? `<span class="bonus">+${r.b}</span>` : '<span class="muted">—</span>'}</td>` : ""}
+    ${games.map((i) => {
+      const v = r.a[i];
+      const cls = typeof v !== "number" ? "" : v === dayHigh ? "day-high" : v === gameHigh[i] ? "game-high" : "";
+      return `<td class="${cls}">${typeof v === "number" ? v : "—"}</td>`;
+    }).join("")}
+    <td>${r.tot}</td><td class="${r.avg === bestAvg ? "best" : "strong"}">${fmt(r.avg)}</td>
+    ${league ? `<td class="hcp ${r.pl.place === 1 ? "best" : ""}" title="${r.tot} ＋ 加分 ${r.b} × ${r.g.length} 局">${r.hcp}</td>` : ""}</tr>`).join("");
+  const gameAvgs = games.map((i) => {
     const col = valid(rows.map((r) => r.a[i]));
     return `<td>${col.length ? fmt(sum(col) / col.length) : "—"}</td>`;
   }).join("");
-  const foot = `<tfoot><tr><td>各局均分</td>${gameAvgs}<td>${sum(dayAll)}</td><td>${fmt(sum(dayAll) / dayAll.length)}</td></tr></tfoot>`;
+  const foot = `<tfoot><tr>${league ? "<td></td>" : ""}<td>各局均分</td>${league ? "<td></td>" : ""}${gameAvgs}<td>${sum(dayAll)}</td><td>${fmt(sum(dayAll) / dayAll.length)}</td>${league ? "<td></td>" : ""}</tr></tfoot>`;
   return `<div class="session">
-    <div class="session-head"><h3>${esc(s.date)}</h3>${modeTag(s.mode)}<span class="meta">${esc(s.note)}${s.note ? "・" : ""}${rows.length} 人・${dayAll.length} 局</span>
+    <div class="session-head"><h3>${esc(s.date)}</h3>${modeTag(s.mode)}<span class="meta">${esc(s.note)}${s.note ? "・" : ""}${rows.length} 人・${dayAll.length} 局${league ? "・依加分後總分排名" : ""}</span>
     <button class="edit-only" data-edit="${idx}">編輯</button></div>
-    <div class="table-wrap"><table><thead>${head}</thead><tbody>${body}</tbody>${foot}</table></div></div>`;
+    <div class="table-wrap"><table class="${league ? "league-table" : ""}"><thead>${head}</thead><tbody>${body}</tbody>${foot}</table></div></div>`;
 }
 
 /* ---------- 個人頁面 ---------- */
@@ -416,9 +425,9 @@ function openPlayer(name) {
   // 每次打球紀錄（新到舊）
   const days = data.sessions.filter((s) => valid(s.scores[name]).length).map((s) => {
     const a = s.scores[name], g = valid(a);
-    const avgs = Object.values(s.scores).map(valid).filter((v) => v.length).map((v) => sum(v) / v.length).sort((x, y) => y - x);
+    const pl = placesOf(s).get(name);
     const avg = sum(g) / g.length;
-    return { s, a, g, avg, tot: sum(g), place: avgs.indexOf(avg) + 1, people: avgs.length };
+    return { s, a, g, avg, tot: sum(g), place: pl.place, people: pl.people };
   });
   let highDate = "", seriesDate = "";
   days.forEach((d) => {
@@ -484,7 +493,7 @@ function openEditor(idx = -1) {
     $("#edDate").value = s.date;
     setEdMode(s.mode);
     $("#edNote").value = s.note;
-    edRows = Object.entries(s.raw).map(([name, a]) => ({ name, bonus: s.bonus[name] ? String(s.bonus[name]) : "", scores: a.map((v) => (v == null ? "" : String(v))) }));
+    edRows = Object.entries(s.scores).map(([name, a]) => ({ name, bonus: s.bonus[name] ? String(s.bonus[name]) : "", scores: a.map((v) => (v == null ? "" : String(v))) }));
     edGames = Math.max(1, ...edRows.map((r) => r.scores.length));
     $("#edDelete").hidden = false;
   } else {
