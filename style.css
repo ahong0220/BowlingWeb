@@ -202,11 +202,7 @@ tr.top1 td { background: rgba(255,184,28,.06); }
 .empty { color: var(--muted); padding: 24px; text-align: center; font-family: var(--zh); }
 
 td.game-high { color: var(--orange); font-weight: 700; }
-td.day-high {
-  color: #fff; font-weight: 700;
-  background: linear-gradient(180deg, #ff5252, #d42020) !important;
-  box-shadow: inset 0 0 0 1px rgba(255,255,255,.15);
-}
+td.day-high { color: var(--red); font-weight: 700; }
 .color-key { color: var(--muted); font-size: .8rem; margin: 0 0 12px; display: flex; gap: 14px; }
 .color-key .game-high { color: var(--orange); }
 .color-key .day-high { color: var(--red); }
