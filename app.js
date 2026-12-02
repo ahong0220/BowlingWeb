@@ -263,10 +263,10 @@ function renderSummary() {
   const names = (list) => list.map((x) => plink(x.n)).join("、");
   const who = (list) => list.map((x) => `${esc(x.n)}・${x.d.slice(5).replace("-", "/")}`).join("；");
   const cards = [
+    ["最高單局分數", high[0].v, who(high), ""],
     ["單日最高總分", series[0].v, who(series), ""],
-    ["月總分王", names(totalKing), `月總分 <b>${totalKing[0].v}</b>`, "name"],
-    ["最高單局", high[0].v, who(high), ""],
-    ["月均分王", names(avgKing), `月均分 <b>${fmt(avgKing[0].v)}</b>`, "name"],
+    ["本月最高總分", names(totalKing), `月總分 <b>${totalKing[0].v}</b>`, "name"],
+    ["本月最高均分", names(avgKing), `月均分 <b>${fmt(avgKing[0].v)}</b>`, "name"],
   ];
   el.innerHTML = cards.map(([l, v, sub, cls]) =>
     `<div class="card"><div class="label">${l}</div><div class="value ${cls}">${v}</div><div class="sub">${sub}</div></div>`).join("");
