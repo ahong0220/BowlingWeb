@@ -9,6 +9,7 @@ create table if not exists public.sessions (
   note       text not null default '',
   scores     jsonb not null default '{}'::jsonb check (jsonb_typeof(scores) = 'object'),
   bonus      jsonb not null default '{}'::jsonb check (jsonb_typeof(bonus) = 'object'),  -- 週賽加分 { "選手": 加分 }
+  videos     jsonb not null default '[]'::jsonb check (jsonb_typeof(videos) = 'array'),   -- 每局影片連結 [第1局網址, 第2局網址, ...]
   updated_at timestamptz not null default now(),
   primary key (date, mode)
 );

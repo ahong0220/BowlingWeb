@@ -298,3 +298,19 @@ body.busy dialog button { pointer-events: none; opacity: .6; }
   .yt span { display: none; }
   .yt { padding: 6px 8px; }
 }
+
+/* 每局影片 */
+a.vid, .vid.demo {
+  display: inline-flex; align-items: center; gap: 4px; white-space: nowrap;
+  color: var(--text); text-decoration: none; font-weight: 500;
+  padding: 3px 10px; border-radius: 999px; border: 1px solid var(--line-2); background: var(--glass-2);
+  transition: background .15s, border-color .15s, color .15s;
+}
+a.vid:hover { color: #0a0a0b; background: var(--text); border-color: var(--text); }
+.vid.demo { font-size: .75rem; padding: 1px 8px; }
+.videos { margin-top: 14px; }
+.videos-title { font-size: .9rem; font-weight: 500; margin-bottom: 8px; }
+.videos-title .hint { margin-left: 6px; }
+.videos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px; }
+.videos-grid input { width: 100%; font-size: .9rem; }
+.videos-grid input.invalid { border-color: var(--red); }

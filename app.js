@@ -30,6 +30,9 @@ const medal = (i) => `<span class="rk ${i < 3 ? "rk" + (i + 1) : ""}">${i + 1}</
 // 均分長條寬度：以 100 分為底，最高者為 100%
 const barW = (v, max) => `${Math.max(6, Math.min(100, ((v - 100) / Math.max(1, max - 100)) * 100)).toFixed(1)}%`;
 const monthLabel = (m) => `${m.slice(0, 4)} 年 ${+m.slice(5)} 月`;
+const safeUrl = (u) => {
+  try { const x = new URL(String(u).trim()); return /^https?:$/.test(x.protocol) ? x.href : null; } catch { return null; }
+};
 const valid = (arr) => (arr || []).filter((v) => typeof v === "number" && !isNaN(v));
 
 /* ---------- 資料載入 / 寫入 ---------- */
@@ -85,6 +88,7 @@ function normalize(d) {
       date: String(s.date || ""),
       mode: s.mode === "league" ? "league" : "personal",
       note: String(s.note || ""),
+      videos: (Array.isArray(s.videos) ? s.videos : []).map((u) => (u ? safeUrl(u) : null)),
       bonus: Object.fromEntries(Object.entries(s.bonus || {}).filter(([, v]) => Number.isFinite(Number(v)) && Number(v) !== 0).map(([k, v]) => [k, Math.round(Number(v))])),
       scores: Object.fromEntries(Object.entries(s.scores || {}).map(([k, v]) => [k, (v || []).map((x) => (x === null || x === "" ? null : Number(x)))])),
     })).sort((a, b) => b.date.localeCompare(a.date)),
@@ -97,7 +101,7 @@ async function persist(upserts = [], deletes = []) {
   document.body.classList.add("busy");
   try {
     if (upserts.length) {
-      const rows = upserts.map((x) => ({ date: x.date, mode: x.mode, note: x.note, scores: x.scores, bonus: x.mode === "league" ? (x.bonus || {}) : {} }));
+      const rows = upserts.map((x) => ({ date: x.date, mode: x.mode, note: x.note, scores: x.scores, bonus: x.mode === "league" ? (x.bonus || {}) : {}, videos: x.videos || [] }));
       const { error } = await sb.from("sessions").upsert(rows, { onConflict: "date,mode" });
       if (error) throw error;
     }
@@ -382,7 +386,7 @@ function monthHtml(m, list, avgOf, olderMonths) {
     <div class="table-wrap">${table}</div>
     <details data-month="${m}" ${openMonths.has(m) ? "open" : ""}>
       <summary>每日打球明細（${list.length} 筆）</summary>
-      <p class="color-key"><span><span class="game-high">■</span> 該局最高分</span><span><span class="day-high">■</span> 當日最高分</span>${list.some(({ s }) => s.mode === "league" && Object.keys(s.bonus).length) ? `<span><span class="bonus">+N</span> 週賽加分（只用於該場排名，不計入統計）</span>` : ""}</p>
+      <p class="color-key"><span><span class="game-high">■</span> 該局最高分</span><span><span class="day-high">■</span> 當日最高分</span>${list.some(({ s }) => s.videos.some(Boolean)) ? `<span><span class="vid demo">▶ 第 N 局</span> 點一下觀看該局影片</span>` : ""}${list.some(({ s }) => s.mode === "league" && Object.keys(s.bonus).length) ? `<span><span class="bonus">+N</span> 週賽加分（只用於該場排名，不計入統計）</span>` : ""}</p>
       ${list.map(({ s, idx }) => sessionHtml(s, idx)).join("")}
     </details>
   </section>`;
@@ -402,7 +406,7 @@ function sessionHtml(s, idx) {
   const bestAvg = Math.max(...rows.map((r) => r.avg));
   const gameHigh = Array.from({ length: nGames }, (_, i) => Math.max(...valid(rows.map((r) => r.a[i]))));
   const games = Array.from({ length: nGames }, (_, i) => i);
-  const head = `<tr>${league ? "<th>名次</th>" : ""}<th>選手</th>${league ? "<th>加分</th>" : ""}${games.map((i) => `<th>第 ${i + 1} 局</th>`).join("")}<th>總分</th><th>均分</th>${league ? '<th class="hcp-h">加分後 總分／均分</th>' : ""}</tr>`;
+  const head = `<tr>${league ? "<th>名次</th>" : ""}<th>選手</th>${league ? "<th>加分</th>" : ""}${games.map((i) => `<th>${s.videos[i] ? `<a class="vid" href="${esc(s.videos[i])}" target="_blank" rel="noopener" title="觀看第 ${i + 1} 局影片">▶ 第 ${i + 1} 局</a>` : `第 ${i + 1} 局`}</th>`).join("")}<th>總分</th><th>均分</th>${league ? '<th class="hcp-h">加分後 總分／均分</th>' : ""}</tr>`;
   const body = rows.map((r) => `<tr class="${league && r.pl.place === 1 ? "top1" : ""}">
     ${league ? `<td>${medal(r.pl.place - 1)}</td>` : ""}
     <td>${plink(r.n)}</td>
@@ -502,7 +506,7 @@ function openPlayer(name) {
 }
 
 /* ---------- 編輯器 ---------- */
-let edRows = [], edGames = 3;
+let edRows = [], edGames = 3, edVideos = [];
 
 function openEditor(idx = -1) {
   editingIndex = idx;
@@ -514,7 +518,8 @@ function openEditor(idx = -1) {
     setEdMode(s.mode);
     $("#edNote").value = s.note;
     edRows = Object.entries(s.scores).map(([name, a]) => ({ name, bonus: s.bonus[name] ? String(s.bonus[name]) : "", scores: a.map((v) => (v == null ? "" : String(v))) }));
-    edGames = Math.max(1, ...edRows.map((r) => r.scores.length));
+    edVideos = s.videos.map((u) => u || "");
+    edGames = Math.max(1, edVideos.length, ...edRows.map((r) => r.scores.length));
     $("#edDelete").hidden = false;
   } else {
     $("#editorTitle").textContent = "新增一日紀錄";
@@ -525,6 +530,7 @@ function openEditor(idx = -1) {
     const last = data.sessions[0] ? Object.keys(data.sessions[0].scores) : [];
     edRows = (last.length ? last : ["", ""]).map((name) => ({ name, bonus: name ? String(lastBonus(name)) : "", scores: [] }));
     edGames = 3;
+    edVideos = [];
     $("#edDelete").hidden = true;
   }
   drawGrid();
@@ -568,6 +574,17 @@ function drawGrid() {
   });
   t.querySelectorAll("[data-rm]").forEach((b) => b.onclick = () => { edRows.splice(+b.dataset.rm, 1); drawGrid(); });
   edRows.forEach((_, ri) => updateRowAvg(ri));
+  drawVideos();
+}
+
+function drawVideos() {
+  const el = $("#edVideos");
+  el.innerHTML = Array.from({ length: edGames }, (_, i) => `<label>第 ${i + 1} 局
+    <input type="url" class="video-in" data-g="${i}" value="${esc(edVideos[i] ?? "")}" placeholder="https://youtu.be/..."></label>`).join("");
+  el.querySelectorAll("input.video-in").forEach((i) => i.oninput = () => {
+    edVideos[i.dataset.g] = i.value.trim();
+    i.classList.toggle("invalid", !!i.value.trim() && !safeUrl(i.value));
+  });
 }
 
 function parseBonus(s) {
@@ -604,8 +621,8 @@ $("#edAddPlayer").onclick = () => { edRows.push({ name: "", bonus: "", scores: [
 $("#edAddGame").onclick = () => { edGames++; drawGrid(); };
 $("#edRemoveGame").onclick = () => {
   if (edGames <= 1) return;
-  if (edRows.some((r) => (r.scores[edGames - 1] ?? "") !== "") && !confirm(`第 ${edGames} 局已有分數，確定移除？`)) return;
-  edGames--; edRows.forEach((r) => r.scores.length = Math.min(r.scores.length, edGames)); drawGrid();
+  if ((edRows.some((r) => (r.scores[edGames - 1] ?? "") !== "") || edVideos[edGames - 1]) && !confirm(`第 ${edGames} 局已有分數或影片，確定移除？`)) return;
+  edGames--; edRows.forEach((r) => r.scores.length = Math.min(r.scores.length, edGames)); edVideos.length = Math.min(edVideos.length, edGames); drawGrid();
 };
 $("#edCancel").onclick = () => $("#editor").close();
 $("#edDelete").onclick = async () => {
@@ -643,7 +660,14 @@ $("#editorForm").onsubmit = async (e) => {
   const old = editingIndex >= 0 ? data.sessions[editingIndex] : null;
   const dup = allSessions.some((s) => s.date === date && s.mode === mode && (!old || keyOf(s) !== keyOf(old)));
   if (dup && !confirm(`${date} 已有「${MODES[mode]}」紀錄，要覆蓋嗎？`)) return;
-  const session = { date, mode, note: $("#edNote").value.trim(), scores, bonus };
+  const videos = [];
+  for (let i = 0; i < edGames; i++) {
+    const u = (edVideos[i] || "").trim();
+    if (u && !safeUrl(u)) return err(`第 ${i + 1} 局的影片連結不是有效網址（需以 http:// 或 https:// 開頭）。`);
+    videos.push(u ? safeUrl(u) : null);
+  }
+  while (videos.length && videos[videos.length - 1] === null) videos.pop();
+  const session = { date, mode, note: $("#edNote").value.trim(), scores, bonus, videos };
   // 編輯時改了日期或類型：新資料寫入後，刪掉舊的那筆
   const deletes = old && keyOf(old) !== keyOf(session) ? [{ date: old.date, mode: old.mode }] : [];
   if (await persist([session], deletes)) $("#editor").close();
