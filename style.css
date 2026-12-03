@@ -160,18 +160,35 @@ tr.top1 td a.plink { color: var(--volt); }
   background: var(--volt-soft); border: 1px solid rgba(212,255,58,.3); border-radius: 999px; padding: 4px 14px;
 }
 .badge a.plink { color: var(--volt); }
-.month details { margin-top: 16px; }
-.month summary {
+.month > details { margin-top: 16px; }
+.month > details > summary {
   cursor: pointer; user-select: none; list-style: none;
   display: inline-flex; align-items: center; gap: 10px;
   padding: 9px 18px; border: 1px solid var(--line-2); border-radius: 999px;
   font-size: .9rem; font-weight: 500; transition: background .15s;
 }
 .month summary::-webkit-details-marker { display: none; }
-.month summary::before { content: "+"; font: 300 1.1rem/1 var(--num); color: var(--muted); }
-.month details[open] summary::before { content: "−"; }
-.month summary:hover { background: var(--glass-2); }
-.month details[open] summary { margin-bottom: 20px; }
+.month > details > summary::before { content: "+"; font: 300 1.1rem/1 var(--num); color: var(--muted); }
+.month > details[open] > summary::before { content: "−"; }
+.month > details > summary:hover { background: var(--glass-2); }
+.month > details[open] > summary { margin-bottom: 20px; }
+
+/* 單日紀錄：先列出日期，點開才顯示該日的詳細分數 */
+details.session { margin-bottom: 0; border-top: 1px solid var(--line); }
+details.session:last-of-type { border-bottom: 1px solid var(--line); }
+details.session > summary.session-head {
+  list-style: none; cursor: pointer; user-select: none; margin: 0;
+  padding: 14px 6px; border-radius: 12px; transition: background .15s;
+}
+details.session > summary.session-head:hover { background: var(--glass-2); }
+details.session[open] > summary.session-head { margin-bottom: 6px; }
+details.session[open] { padding-bottom: 22px; }
+.session-head .chev {
+  width: 8px; height: 8px; flex: none; margin: 0 4px 0 2px;
+  border-right: 1.5px solid var(--muted); border-bottom: 1.5px solid var(--muted);
+  transform: rotate(-45deg); transition: transform .15s;
+}
+details.session[open] > summary .chev { transform: rotate(45deg); }
 
 /* 每日明細 */
 .session { margin-bottom: 28px; }

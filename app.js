@@ -382,6 +382,7 @@ function renderRanking(stats) {
 }
 
 const openMonths = new Set(); // 使用者展開的月份（重新繪製時保留）
+const openDays = new Set();   // 使用者展開的單日紀錄（date|mode）
 
 function renderMonths() {
   const el = $("#months");
@@ -398,9 +399,13 @@ function renderMonths() {
   const keys = [...groups.keys()];  // 新到舊
   const avgOf = new Map(keys.map((m) => [m, monthPlayerAvgs(groups.get(m))]));
   el.innerHTML = keys.map((m, i) => monthHtml(m, groups.get(m), avgOf, keys.slice(i + 1))).join("");
-  el.querySelectorAll("[data-edit]").forEach((b) => b.onclick = () => openEditor(+b.dataset.edit));
+  // 編輯按鈕在可折疊的標題列裡，按下時不要同時展開／收合
+  el.querySelectorAll("[data-edit]").forEach((b) => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openEditor(+b.dataset.edit); });
   el.querySelectorAll("details[data-month]").forEach((d) => d.ontoggle = () => {
     d.open ? openMonths.add(d.dataset.month) : openMonths.delete(d.dataset.month);
+  });
+  el.querySelectorAll("details[data-day]").forEach((d) => d.ontoggle = () => {
+    d.open ? openDays.add(d.dataset.day) : openDays.delete(d.dataset.day);
   });
 }
 
@@ -460,7 +465,7 @@ function monthHtml(m, list, avgOf, olderMonths) {
     <div class="month-head"><h2><span class="yr">${m.slice(0, 4)}</span>${+m.slice(5)} 月</h2>${badge}</div>
     <div class="table-wrap">${table}</div>
     <details data-month="${m}" ${openMonths.has(m) ? "open" : ""}>
-      <summary>每日打球明細（${list.length} 筆）</summary>
+      <summary>本月打球紀錄（${list.length} 次）</summary>
       <p class="color-key"><span><span class="game-high">■</span> 該局最高分</span><span><span class="day-high">■</span> 當日最高分</span>${list.some(({ s }) => s.videos.some(Boolean)) ? `<span><span class="vid demo">▶ 第 N 局</span> 點一下觀看該局影片</span>` : ""}${list.some(({ s }) => s.images.some(Boolean)) ? `<span><span class="img-btn demo">${IMG_ICON}</span> 點一下查看該局圖片</span>` : ""}${list.some(({ s }) => s.mode === "league" && Object.keys(s.bonus).length) ? `<span><span class="bonus">+N</span> 週賽加分（只用於該場排名，不計入統計）</span>` : ""}</p>
       ${list.map(({ s, idx }) => sessionHtml(s, idx)).join("")}
     </details>
@@ -498,10 +503,11 @@ function sessionHtml(s, idx) {
     return `<td>${col.length ? fmt(sum(col) / col.length) : "—"}</td>`;
   }).join("");
   const foot = `<tfoot><tr>${league ? "<td></td>" : ""}<td>各局均分</td>${league ? "<td></td>" : ""}${gameAvgs}<td>${sum(dayAll)}</td><td>${fmt(sum(dayAll) / dayAll.length)}</td>${league ? "<td></td>" : ""}</tr></tfoot>`;
-  return `<div class="session">
-    <div class="session-head"><h3>${esc(s.date)}</h3>${modeTag(s.mode)}<span class="meta">${esc(s.note)}${s.note ? "・" : ""}${rows.length} 人・${Math.max(0, ...rows.map((r) => valid(r.a).length))} 局${league ? '・<span title="同分時依序比較最高一局、第二高一局……（皆含加分）">依加分後總分排名，同分比最高局</span>' : ""}</span>
-    <button class="edit-only" data-edit="${idx}">編輯</button></div>
-    <div class="table-wrap"><table class="${league ? "league-table" : ""}"><thead>${head}</thead><tbody>${body}</tbody>${foot}</table></div></div>`;
+  const key = `${s.date}|${s.mode}`;
+  return `<details class="session" data-day="${esc(key)}" ${openDays.has(key) ? "open" : ""}>
+    <summary class="session-head"><span class="chev" aria-hidden="true"></span><h3>${esc(s.date)}</h3>${modeTag(s.mode)}<span class="meta">${esc(s.note)}${s.note ? "・" : ""}${rows.length} 人・${Math.max(0, ...rows.map((r) => valid(r.a).length))} 局${league ? '・<span title="同分時依序比較最高一局、第二高一局……（皆含加分）">依加分後總分排名，同分比最高局</span>' : ""}</span>
+    <button type="button" class="edit-only" data-edit="${idx}">編輯</button></summary>
+    <div class="table-wrap"><table class="${league ? "league-table" : ""}"><thead>${head}</thead><tbody>${body}</tbody>${foot}</table></div></details>`;
 }
 
 /* ---------- 個人頁面 ---------- */
