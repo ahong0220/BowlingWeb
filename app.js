@@ -316,27 +316,29 @@ function renderSummary() {
   $("#curMonth").innerHTML = `<span class="yr">${m.slice(0, 4)}</span><b>${+m.slice(5)}</b><span class="mo">月</span>`;
   const sess = data.sessions.filter((s) => s.date.startsWith(m));
   const games = new Map();               // 選手 -> 本月所有局
-  let high = [], series = [];            // 最高單局、單日最高總分（同分全列）
+  let high = [], series = [], dayAvg = []; // 最高單局、單日最高總分、單日最高均分（同分全列）
   const best = (list, item) => (!list.length || item.v > list[0].v ? [item] : item.v === list[0].v ? [...list, item] : list);
   sess.forEach((s) => Object.entries(s.scores).forEach(([n, a]) => {
     const g = valid(a);
     if (!g.length) return;
     games.set(n, (games.get(n) || []).concat(g));
     series = best(series, { v: sum(g), n, d: s.date, g: g.length });
+    dayAvg = best(dayAvg, { v: Math.round((sum(g) / g.length) * 1000) / 1000, n, d: s.date, g: g.length });
     g.forEach((v) => (high = best(high, { v, n, d: s.date })));
   }));
-  let totalKing = [], avgKing = [];
+  let avgKing = [];
   games.forEach((g, n) => {
-    totalKing = best(totalKing, { v: sum(g), n });
-    avgKing = best(avgKing, { v: Math.round((sum(g) / g.length) * 1000) / 1000, n });
+    avgKing = best(avgKing, { v: Math.round((sum(g) / g.length) * 1000) / 1000, n, g: g.length });
   });
-  const names = (list) => list.map((x) => plink(x.n)).join("、");
   const who = (list) => list.map((x) => `${esc(x.n)}・${x.d.slice(5).replace("-", "/")}`).join("；");
+  const whoMonth = (list) => list.map((x) => `${esc(x.n)}・${+m.slice(5)} 月`).join("；");
+  // 分數後方的小字：局數（同分但局數不同時一起列出）
+  const gamesOf = (list) => `<small class="unit">${[...new Set(list.map((x) => x.g))].join("／")} 局</small>`;
   const cards = [
     ["本月最高分數", high[0].v, who(high), ""],
-    ["單日最高總分", `${series[0].v}<small class="unit">${[...new Set(series.map((x) => x.g))].join("／")} 局</small>`, who(series), ""],
-    ["本月最高總分", names(totalKing), `月總分 <b>${totalKing[0].v}</b>`, "name"],
-    ["本月最高均分", names(avgKing), `月均分 <b>${fmt(avgKing[0].v)}</b>`, "name"],
+    ["單日最高總分", `${series[0].v}${gamesOf(series)}`, who(series), ""],
+    ["單日最高均分", `${fmt(dayAvg[0].v)}${gamesOf(dayAvg)}`, who(dayAvg), ""],
+    ["本月最高均分", `${fmt(avgKing[0].v)}${gamesOf(avgKing)}`, whoMonth(avgKing), ""],
   ];
   el.innerHTML = cards.map(([l, v, sub, cls]) =>
     `<div class="card"><div class="label">${l}</div><div class="value ${cls}">${v}</div><div class="sub">${sub}</div></div>`).join("");
