@@ -322,7 +322,7 @@ function renderSummary() {
     const g = valid(a);
     if (!g.length) return;
     games.set(n, (games.get(n) || []).concat(g));
-    series = best(series, { v: sum(g), n, d: s.date });
+    series = best(series, { v: sum(g), n, d: s.date, g: g.length });
     g.forEach((v) => (high = best(high, { v, n, d: s.date })));
   }));
   let totalKing = [], avgKing = [];
@@ -334,7 +334,7 @@ function renderSummary() {
   const who = (list) => list.map((x) => `${esc(x.n)}・${x.d.slice(5).replace("-", "/")}`).join("；");
   const cards = [
     ["本月最高分數", high[0].v, who(high), ""],
-    ["單日最高總分", series[0].v, who(series), ""],
+    ["單日最高總分", `${series[0].v}<small class="unit">${[...new Set(series.map((x) => x.g))].join("／")} 局</small>`, who(series), ""],
     ["本月最高總分", names(totalKing), `月總分 <b>${totalKing[0].v}</b>`, "name"],
     ["本月最高均分", names(avgKing), `月均分 <b>${fmt(avgKing[0].v)}</b>`, "name"],
   ];

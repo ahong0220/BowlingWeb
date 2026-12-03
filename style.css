@@ -111,6 +111,7 @@ h2.sec { display: flex; align-items: center; gap: 10px; }
 .card .value.name { font-family: var(--zh); font-weight: 300; font-size: clamp(1.9rem, 3.6vw, 3rem); letter-spacing: -.02em; white-space: normal; }
 .card .value.name a.plink { border-bottom: 0; }
 .card .sub { color: var(--muted); font-size: .88rem; }
+.card .value .unit { font: 400 .9rem var(--zh); letter-spacing: 0; color: var(--muted); margin-left: 6px; }
 .card .sub b { color: var(--text); font-family: var(--num); font-weight: 500; }
 #summary .card:nth-child(4) .value, #summary .card:nth-child(4) .value a { color: var(--volt); }
 
