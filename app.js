@@ -525,15 +525,14 @@ function monthHtml(m, list, avgOf, olderMonths) {
       <td class="${r.high === monthHigh ? "best" : ""}">${r.high}</td><td>${r.bestSeries}</td><td>${r.total}</td>${rateTd(r, "strikeRate")}${rateTd(r, "spareRate")}${rateTd(r, "splitRate")}<td>${r.over200}</td><td>${r.over250}</td></tr>`).join("")}</tbody>
   </table>`;
   return `<section class="month" data-m="${m}">
-    <div class="month-head"><h2><span class="yr">${m.slice(0, 4)}</span>${+m.slice(5)} 月</h2>${badge}</div>
-    <details data-rank="${m}" ${rankOpen(m) ? "open" : ""}>
-      <summary>本月排行榜（${rows.length} 人）</summary>
-      <div class="table-wrap month-rank">${table}</div>
-    </details>
-    <details data-month="${m}" ${openMonths.has(m) ? "open" : ""}>
+    <details class="month-fold" data-rank="${m}" ${rankOpen(m) ? "open" : ""}>
+    <summary class="month-head"><span class="mchev" aria-hidden="true"></span><h2><span class="yr">${m.slice(0, 4)}</span>${+m.slice(5)} 月</h2>${badge}</summary>
+    <div class="table-wrap month-rank">${table}</div>
+    <details class="recs" data-month="${m}" ${openMonths.has(m) ? "open" : ""}>
       <summary>本月打球紀錄（${list.length} 次）</summary>
       <p class="color-key"><span><span class="game-high">■</span> 該局最高分</span><span><span class="day-high">■</span> 當日最高分</span>${list.some(({ s }) => s.videos.some(Boolean)) ? `<span><span class="vid demo">▶ 第 N 局</span> 點一下觀看該局影片</span>` : ""}${list.some(({ s }) => s.images.some(Boolean)) ? `<span><span class="img-btn demo">${IMG_ICON}</span> 點一下查看該局圖片</span>` : ""}${list.some(({ s }) => Object.keys(s.frames).length) ? `<span><span class="fr-score demo">190</span> 點分數查看該局 10 格紀錄</span>` : ""}${list.some(({ s }) => s.mode === "league" && Object.keys(s.bonus).length) ? `<span><span class="bonus">+N</span> 週賽加分（只用於該場排名，不計入統計）</span>` : ""}</p>
       ${list.map(({ s, idx }) => sessionHtml(s, idx)).join("")}
+    </details>
     </details>
   </section>`;
 }

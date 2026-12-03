@@ -161,18 +161,30 @@ tr.top1 td a.plink { color: var(--volt); }
   background: var(--volt-soft); border: 1px solid rgba(212,255,58,.3); border-radius: 999px; padding: 4px 14px;
 }
 .badge a.plink { color: var(--volt); }
-.month > details { margin-top: 16px; }
-.month > details > summary {
+.month details.recs { margin-top: 16px; }
+.month details.recs > summary {
   cursor: pointer; user-select: none; list-style: none;
   display: inline-flex; align-items: center; gap: 10px;
   padding: 9px 18px; border: 1px solid var(--line-2); border-radius: 999px;
   font-size: .9rem; font-weight: 500; transition: background .15s;
 }
 .month summary::-webkit-details-marker { display: none; }
-.month > details > summary::before { content: "+"; font: 300 1.1rem/1 var(--num); color: var(--muted); }
-.month > details[open] > summary::before { content: "−"; }
-.month > details > summary:hover { background: var(--glass-2); }
-.month > details[open] > summary { margin-bottom: 20px; }
+.month details.recs > summary::before { content: "+"; font: 300 1.1rem/1 var(--num); color: var(--muted); }
+.month details.recs[open] > summary::before { content: "−"; }
+.month details.recs > summary:hover { background: var(--glass-2); }
+.month details.recs[open] > summary { margin-bottom: 20px; }
+
+/* 月份標題：左邊箭頭，點一下展開／收合整個月份 */
+summary.month-head { list-style: none; cursor: pointer; user-select: none; align-items: center; }
+summary.month-head::-webkit-details-marker { display: none; }
+.mchev {
+  width: 12px; height: 12px; flex: none; margin: 0 2px 6px 4px;
+  border-right: 2px solid var(--muted); border-bottom: 2px solid var(--muted);
+  transform: rotate(-45deg); transition: transform .15s;
+}
+details.month-fold[open] > summary .mchev { transform: rotate(45deg); margin-bottom: 10px; }
+summary.month-head:hover .mchev { border-color: var(--text); }
+details.month-fold:not([open]) > summary.month-head { margin-bottom: 0; }
 
 /* 單日紀錄：先列出日期，點開才顯示該日的詳細分數 */
 details.session { margin-bottom: 0; border-top: 1px solid var(--line); }
