@@ -159,7 +159,7 @@ if (sb) {
   $("#passForm").onsubmit = async (e) => {
     e.preventDefault();
     const p1 = $("#pwNew").value, p2 = $("#pwNew2").value;
-    if (p1.length < 8) return ($("#pwError").textContent = "密碼至少要 8 個字元。");
+    if (p1.length < 6) return ($("#pwError").textContent = "密碼至少要 6 個字元。");
     if (p1 !== p2) return ($("#pwError").textContent = "兩次輸入的密碼不一樣。");
     $("#pwSubmit").disabled = true;
     const { error } = await sb.auth.updateUser({ password: p1 });
