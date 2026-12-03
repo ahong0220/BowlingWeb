@@ -3,8 +3,8 @@
 let allSessions = [];             // 所有紀錄 [{ date, mode, note, scores: { 選手: [分數|null, ...] } }]
 let data = { sessions: [] };      // 目前模式篩選後的紀錄（畫面統計都用這個）
 
-// 模式：league = 週賽、personal = 個人、all = 全部
-const MODES = { league: "週賽", personal: "個人", all: "全部" };
+// 模式：league = 週賽、personal = 練習、all = 全部
+const MODES = { league: "週賽", personal: "練習", all: "全部" };
 const urlMode = new URLSearchParams(location.search).get("mode");
 let viewMode = MODES[urlMode] ? urlMode : (MODES[localStorage.getItem("bowling-mode")] ? localStorage.getItem("bowling-mode") : "all");
 const keyOf = (s) => `${s.date}|${s.mode}`;
@@ -196,9 +196,9 @@ function renderModeTabs() {
 // 週賽加分：只用於該場週賽的排名（加分後總分 = 實際總分 + 加分 × 局數），不計入任何統計
 const bonusOf = (s, n) => (s.mode === "league" ? s.bonus[n] || 0 : 0);
 // 選手最近一次週賽的加分（新增紀錄時自動帶入）
-// 某場紀錄的名次：週賽依加分後總分，個人依均分；回傳 Map(選手 → { place, people, hcp })
+// 某場紀錄的名次：週賽依加分後總分，練習依均分；回傳 Map(選手 → { place, people, hcp })
 // 週賽排名：先比加分後總分，同分再比最高一局、第二高一局……（皆含加分）；全部相同才並列
-// 個人紀錄：依均分排名
+// 練習紀錄：依均分排名
 function rankKey(s, n) {
   const g = valid(s.scores[n]);
   if (s.mode !== "league") return [sum(g) / g.length];
