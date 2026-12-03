@@ -376,8 +376,9 @@ function renderSummary() {
 
 const COLS = [
   ["name", "選手"], ["avg", "生涯均分"], ["count", "局數"],
-  ["high", "最高分"], ["bestSeries", "單日最高總分"], ["over200", "200+ 局數"], ["over250", "250+ 局數"],
+  ["high", "最高分"], ["bestSeries", "單日最高總分"],
   ["strikeRate", "全倒率"], ["spareRate", "補中率"], ["splitRate", "開花率"],
+  ["over200", "200+ 局數"], ["over250", "250+ 局數"],
 ];
 // 數字越小越好的欄位（開花率）
 const LOWER_BETTER = new Set(["splitRate"]);
@@ -422,8 +423,8 @@ function renderRanking(stats) {
       <td style="text-align:left">${plink(p.name)}</td>
       <td class="bar ${sortKey === "avg" && isTop(p) ? "best" : "strong"}" style="--w:${barW(p.avg, bestAvg)}">${fmt(p.avg)}</td>
       ${cell(p, "count", p.count)}
-      ${cell(p, "high", p.high)}${cell(p, "bestSeries", p.bestSeries)}${cell(p, "over200", p.over200)}${cell(p, "over250", p.over250)}
-      ${cell(p, "strikeRate", pctCell(p.strikeRate))}${cell(p, "spareRate", pctCell(p.spareRate))}${cell(p, "splitRate", pctCell(p.splitRate))}</tr>`).join("") + "</tbody>";
+      ${cell(p, "high", p.high)}${cell(p, "bestSeries", p.bestSeries)}${cell(p, "strikeRate", pctCell(p.strikeRate))}${cell(p, "spareRate", pctCell(p.spareRate))}${cell(p, "splitRate", pctCell(p.splitRate))}
+      ${cell(p, "over200", p.over200)}${cell(p, "over250", p.over250)}</tr>`).join("") + "</tbody>";
   t.querySelectorAll("th.sortable").forEach((th) => th.onclick = () => {
     const k = th.dataset.k;
     if (k === sortKey) sortDir = -sortDir; else { sortKey = k; sortDir = k === "name" || LOWER_BETTER.has(k) ? 1 : -1; }
