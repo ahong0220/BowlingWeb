@@ -367,6 +367,28 @@ function renderSummary() {
   games.forEach((g, n) => {
     avgKing = best(avgKing, { v: Math.round((sum(g) / g.length) * 1000) / 1000, n, g: g.length });
   });
+  // 點卡片看前 10 名用的完整清單
+  const lg = [], ls = [], la = [], lm = [], mdays = new Map();
+  sess.forEach((s) => Object.entries(s.scores).forEach(([n, a]) => {
+    const g = valid(a);
+    if (!g.length) return;
+    mdays.set(n, (mdays.get(n) || 0) + 1);
+    ls.push({ v: sum(g), n, s, g: g.length });
+    la.push({ v: sum(g) / g.length, n, s, g: g.length });
+    a.forEach((v, gi) => { if (typeof v === "number") lg.push({ v, n, s, gi }); });
+  }));
+  games.forEach((g, n) => lm.push({ v: sum(g) / g.length, n, g: g.length, days: mdays.get(n) }));
+  focusLists = [
+    { title: "本月最高分數", head: ["分數", "日期", "局次"], list: lg,
+      row: (x) => [frBtn(x.s, x.n, x.gi, x.v), dateTxt(x.s), `第 ${x.gi + 1} 局`] },
+    { title: "單日最高總分", head: ["總分", "局數", "日期"], list: ls,
+      row: (x) => [x.v, x.g, dateTxt(x.s)] },
+    { title: "單日最高均分", head: ["均分", "局數", "日期"], list: la,
+      row: (x) => [fmt(x.v), x.g, dateTxt(x.s)] },
+    { title: "本月最高均分", head: ["均分", "局數", "打球天數"], list: lm,
+      row: (x) => [fmt(x.v), x.g, x.days] },
+  ];
+  focusMonth = m;
   const who = (list) => list.map((x) => `${esc(x.n)}・${x.d.slice(5).replace("-", "/")}`).join("；");
   const whoMonth = (list) => list.map((x) => `${esc(x.n)}・${+m.slice(5)} 月`).join("；");
   // 分數後方的小字：局數（同分但局數不同時一起列出）
@@ -377,9 +399,43 @@ function renderSummary() {
     ["單日最高均分", `${fmt(dayAvg[0].v)}${gamesOf(dayAvg)}`, who(dayAvg), ""],
     ["本月最高均分", `${fmt(avgKing[0].v)}${gamesOf(avgKing)}`, whoMonth(avgKing), ""],
   ];
-  el.innerHTML = cards.map(([l, v, sub, cls]) =>
-    `<div class="card"><div class="label">${l}</div><div class="value ${cls}">${v}</div><div class="sub">${sub}</div></div>`).join("");
+  el.innerHTML = cards.map(([l, v, sub, cls], i) =>
+    `<div class="card focus-card" data-focus="${i}" role="button" tabindex="0" title="查看前 10 名"><div class="label">${l}<span class="focus-more">前 10 ›</span></div><div class="value ${cls}">${v}</div><div class="sub">${sub}</div></div>`).join("");
 }
+
+/* 本月焦點：點卡片，彈出該項目的前 10 名 */
+let focusLists = [], focusMonth = "";
+const dateTxt = (s) => `${esc(s.date.slice(5).replace("-", "/"))}${s.note ? `<span class="muted">・${esc(s.note)}</span>` : ""}`;
+const frBtn = (s, n, gi, v) => s.frames?.[n]?.[gi]
+  ? `<button type="button" class="fr-score" data-frs="${data.sessions.indexOf(s)}" data-frn="${esc(n)}" data-frg="${gi}" title="查看 10 格紀錄">${v}</button>` : v;
+function openFocus(i) {
+  const f = focusLists[i];
+  if (!f) return;
+  const list = [...f.list].sort((a, b) => b.v - a.v || (b.s && a.s ? b.s.date.localeCompare(a.s.date) : 0));
+  // 同分同名次；只列名次在前 10 的
+  const rows = [];
+  list.forEach((x, k) => {
+    const rank = k && Math.abs(x.v - list[k - 1].v) < 1e-9 ? rows[k - 1].rank : k + 1;
+    if (rank <= 10) rows.push({ x, rank });
+    else rows.push({ x, rank, out: true });
+  });
+  const shown = rows.filter((r) => !r.out);
+  $("#tvTitle").innerHTML = `${f.title}<span class="fv-sub">${monthLabel(focusMonth)}・前 10 名</span>`;
+  $("#tvBody").innerHTML = `<div class="table-wrap"><table class="top-table"><thead><tr><th>#</th><th>選手</th>${f.head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>` +
+    shown.map(({ x, rank }) => `<tr class="${rank === 1 ? "top1" : ""}"><td>${medal(rank - 1)}</td><td>${plink(x.n)}</td>${f.row(x).map((c, j) => `<td class="${j === 0 ? "strong" : ""}">${c}</td>`).join("")}</tr>`).join("") +
+    `</tbody></table></div>`;
+  $("#topView").showModal();
+  $("#topView").scrollTop = 0;
+}
+document.addEventListener("click", (e) => {
+  const c = e.target.closest("[data-focus]");
+  if (c && !e.target.closest("a")) openFocus(+c.dataset.focus);
+  if (e.target.closest("#topView a.plink")) $("#topView").close();
+});
+document.addEventListener("keydown", (e) => {
+  const c = e.target.closest?.("[data-focus]");
+  if (c && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openFocus(+c.dataset.focus); }
+});
 
 const COLS = [
   ["name", "選手"], ["avg", "生涯均分"], ["count", "局數"],
@@ -603,6 +659,7 @@ window.addEventListener("hashchange", routeHash);
 $("#player").addEventListener("close", () => {
   if (location.hash.startsWith("#p=")) history.replaceState(null, "", location.pathname + location.search);
 });
+$("#tvClose").onclick = () => $("#topView").close();
 $("#pClose").onclick = () => $("#player").close();
 
 // 選手頁各區塊的展開狀態（預設全部展開，資料自動更新時保留使用者的選擇）

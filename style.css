@@ -708,3 +708,13 @@ dialog.frame-dialog.view { max-height: 90dvh; overflow-y: auto; }
 .fv-day { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 6px 18px; margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
 .fv-day i { font-style: normal; color: var(--text); font-family: var(--num); margin-left: 4px; }
 .fv-day b { font-size: 1.2rem; }
+
+/* 本月焦點：卡片可點，彈出前 10 名 */
+.focus-card { cursor: pointer; transition: background .15s; }
+.focus-card:hover { background: var(--glass); }
+.focus-card:focus-visible { outline: 1.5px solid var(--volt); outline-offset: -2px; }
+.focus-more { float: right; font-size: .75rem; color: var(--faint); font-weight: 400; transition: color .15s; }
+.focus-card:hover .focus-more { color: var(--volt); }
+.top-dialog { width: min(560px, 96vw); }
+.top-table th:nth-child(2), .top-table td:nth-child(2) { text-align: left; }
+.top-table td, .top-table th { white-space: nowrap; }
