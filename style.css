@@ -550,3 +550,82 @@ select option { background: #1c1c1e; color: var(--text); }
   .toolbar { gap: 6px; margin-top: 10px; }
   .toolbar > button:not(#btnNew), .toolbar > .btn { padding: 6px 12px; font-size: .8rem; }
 }
+
+/* ---------- 10 格紀錄 ---------- */
+.sc-wrap { display: flex; flex-direction: column; gap: 3px; align-items: stretch; }
+.grid td.sc .sc-wrap { width: 68px; }
+.fr-open {
+  padding: 1px 6px; font: 500 .68rem var(--zh); line-height: 1.5; border-radius: 6px;
+  color: var(--muted); border: 1px dashed var(--line-2); background: transparent; white-space: nowrap;
+}
+.fr-open.on { color: var(--volt); border: 1px solid rgba(212,255,58,.4); background: var(--volt-soft); }
+.grid input.score.has-fr { color: var(--volt); border-color: rgba(212,255,58,.35); cursor: pointer; }
+button:disabled { opacity: .28; cursor: default; pointer-events: none; }
+
+.frame-dialog { width: min(640px, 96vw); }
+.fr-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 14px; }
+.fr-head h2 { margin: 0; }
+.fr-total { color: var(--muted); font: 400 .95rem var(--num); white-space: nowrap; }
+.fr-total b { color: var(--volt); font-weight: 600; font-size: 1.3rem; }
+.fv-sub { color: var(--muted); font: 400 .9rem var(--num); margin-left: 10px; }
+
+.fboard {
+  display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)) minmax(0, 1.45fr);
+  border: 1px solid var(--line-2); border-radius: 12px; overflow: hidden; font-family: var(--num);
+}
+.fb { border-left: 1px solid var(--line-2); display: flex; flex-direction: column; min-width: 0; }
+.fb:first-child { border-left: 0; }
+.fb.cur { background: var(--volt-soft); }
+.fb-n { text-align: center; font-size: .68rem; color: var(--muted); padding: 3px 0; border-bottom: 1px solid var(--line); }
+.fb-m { display: flex; justify-content: flex-end; height: 26px; }
+.fb-m span {
+  flex: 0 0 50%; display: flex; align-items: center; justify-content: center;
+  font-size: .9rem; font-weight: 500; border-left: 1px solid var(--line); border-bottom: 1px solid var(--line);
+}
+.fb-m span:first-child { border-left: 0; border-bottom-color: transparent; }
+.f10 .fb-m span { flex-basis: 33.34%; border-bottom-color: var(--line); }
+.f10 .fb-m span:first-child { border-bottom-color: var(--line); }
+.fb-m .x { color: var(--volt); font-weight: 700; }
+.fb-m .sl { color: var(--orange); font-weight: 700; }
+.fb-m .sp { color: var(--red); }
+.fb-m span.sp { border-radius: 50%; box-shadow: inset 0 0 0 1.5px var(--red); }
+.fb-c { text-align: center; font-size: 1rem; font-weight: 500; padding: 6px 0 8px; min-height: 1.6em; }
+.fv-total { text-align: right; margin-top: 12px; color: var(--muted); }
+.fv-total b { color: var(--volt); font: 600 1.5rem var(--num); margin-left: 6px; }
+
+.fr-pad { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
+.fr-pad button { padding: 14px 0; font: 500 1.25rem var(--num); border-radius: 12px; }
+.fr-pad .k-x, .fr-pad .k-sl, .fr-pad .k-sp, .fr-pad .k-back { font: 600 .95rem var(--zh); }
+.fr-pad .k-x { color: #0a0a0b; background: var(--volt); border-color: var(--volt); }
+.fr-pad .k-sl { color: var(--orange); border-color: rgba(255,159,10,.45); }
+.fr-pad .k-sp { color: var(--red); border-color: rgba(255,69,58,.4); }
+.fr-pad .k-sp.on { background: rgba(255,69,58,.18); }
+.fr-pad [data-k="0"] { grid-column: span 2; font: 500 1rem var(--zh); }
+.fr-pad .k-back { grid-column: span 2; }
+.fr-hint { margin-top: 10px; }
+
+/* 每日紀錄裡可點的分數 */
+.fr-score {
+  font: inherit; color: inherit; background: none; border: 0; padding: 0; border-radius: 0;
+  border-bottom: 1px dashed currentColor; cursor: pointer;
+}
+.fr-score:hover { background: none; color: var(--volt); }
+.fr-score.demo { cursor: default; }
+
+@media (max-width: 600px) {
+  dialog.frame-dialog.view {
+    width: 96vw; height: fit-content; max-height: 90dvh; margin: auto;
+    border: 1px solid var(--line-2); border-radius: 18px; padding: 14px 10px 16px;
+  }
+  .fr-head h2 { font-size: 1.05rem; }
+  .fv-sub { display: block; margin: 2px 0 0; font-size: .78rem; }
+  .fb-n { font-size: .6rem; padding: 2px 0; }
+  .fb-m { height: 22px; }
+  .fb-m span { font-size: .78rem; }
+  .fb-c { font-size: .82rem; padding: 4px 0 6px; }
+  .fr-pad { gap: 6px; margin-top: 12px; }
+  .fr-pad button { padding: 13px 0; font-size: 1.2rem; }
+  .fr-pad .k-x, .fr-pad .k-sl, .fr-pad .k-sp, .fr-pad .k-back { font-size: .88rem; }
+  #edGrid .fr-open { font-size: .62rem; padding: 1px 2px; }
+  #edGrid td.sc .sc-wrap { width: auto; }
+}

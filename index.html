@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600;700&family=Noto+Sans+TC:wght@300;400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261204c">
+<link rel="stylesheet" href="style.css?v=20261204d">
 </head>
 <body>
 <header>
@@ -140,6 +140,30 @@
   </form>
 </dialog>
 
+<dialog id="frameDlg" class="frame-dialog">
+  <div class="fr-head"><h2 id="frTitle"></h2><span id="frTotal" class="fr-total"></span></div>
+  <div id="frBoard"></div>
+  <div id="frPad" class="fr-pad">
+    <button type="button" data-k="7">7</button><button type="button" data-k="8">8</button><button type="button" data-k="9">9</button><button type="button" data-k="X" class="k-x">X 全倒</button>
+    <button type="button" data-k="4">4</button><button type="button" data-k="5">5</button><button type="button" data-k="6">6</button><button type="button" data-k="/" class="k-sl">/ 補中</button>
+    <button type="button" data-k="1">1</button><button type="button" data-k="2">2</button><button type="button" data-k="3">3</button><button type="button" data-k="split" class="k-sp" title="把上一球標成開花">開花</button>
+    <button type="button" data-k="0">- 洗溝</button><button type="button" data-k="back" class="k-back" title="刪除上一球">⌫ 退格</button>
+  </div>
+  <p class="hint fr-hint">每一球按一下，會自動跳到下一格。打出開花時，按完那一球的倒瓶數再按「開花」。</p>
+  <p id="frError" class="error"></p>
+  <div class="row end">
+    <button type="button" id="frClear" class="danger">清除 10 格</button>
+    <span class="grow"></span>
+    <button type="button" id="frCancel">取消</button>
+    <button type="button" id="frDone" class="primary">完成</button>
+  </div>
+</dialog>
+
+<dialog id="frameView" class="frame-dialog view">
+  <div class="fr-head"><h2 id="fvTitle"></h2><button type="button" id="fvClose">✕ 關閉</button></div>
+  <div id="fvBody"></div>
+</dialog>
+
 <dialog id="imgView" class="img-dialog">
   <div class="img-top"><span id="imgTitle"></span><button type="button" id="imgClose">✕ 關閉</button></div>
   <img id="imgShow" alt="">
@@ -162,7 +186,7 @@
 
 <datalist id="playerList"></datalist>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=20261204c"></script>
-<script src="app.js?v=20261204c"></script>
+<script src="config.js?v=20261204d"></script>
+<script src="app.js?v=20261204d"></script>
 </body>
 </html>
