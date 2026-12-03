@@ -592,7 +592,7 @@ function monthHtml(m, list, avgOf, olderMonths) {
     <summary class="month-head"><span class="mchev" aria-hidden="true"></span><h2><span class="yr">${m.slice(0, 4)}</span>${+m.slice(5)} 月</h2>${badge}</summary>
     <div class="table-wrap month-rank">${table}</div>
     <details class="recs" data-month="${m}" ${openMonths.has(m) ? "open" : ""}>
-      <summary>本月打球紀錄（${list.length} 次）</summary>
+      <summary class="recs-head"><span class="mchev" aria-hidden="true"></span><h3>本月打球紀錄</h3><span class="p-sub">${list.length} 次</span></summary>
       <p class="color-key"><span><span class="game-high">■</span> 該局最高分</span><span><span class="day-high">■</span> 當日最高分</span>${list.some(({ s }) => s.videos.some(Boolean)) ? `<span><span class="vid demo">▶ 第 N 局</span> 點一下觀看該局影片</span>` : ""}${list.some(({ s }) => s.images.some(Boolean)) ? `<span><span class="img-btn demo">${IMG_ICON}</span> 點一下查看該局圖片</span>` : ""}${list.some(({ s }) => Object.keys(s.frames).length) ? `<span><span class="fr-score demo">190</span> 點分數查看該局 10 格紀錄</span>` : ""}${list.some(({ s }) => s.mode === "league" && Object.keys(s.bonus).length) ? `<span><span class="bonus">+N</span> 週賽加分（只用於該場排名，不計入統計）</span>` : ""}</p>
       ${list.map(({ s, idx }) => sessionHtml(s, idx)).join("")}
     </details>

@@ -161,17 +161,17 @@ tr.top1 td a.plink { color: var(--volt); }
   background: var(--volt-soft); border: 1px solid rgba(212,255,58,.3); border-radius: 999px; padding: 4px 14px;
 }
 .badge a.plink { color: var(--volt); }
-.month details.recs { margin-top: 16px; }
+.month details.recs { margin-top: 28px; }
 .month details.recs > summary {
   cursor: pointer; user-select: none; list-style: none;
-  display: inline-flex; align-items: center; gap: 10px;
-  padding: 9px 18px; border: 1px solid var(--line-2); border-radius: 999px;
-  font-size: .9rem; font-weight: 500; transition: background .15s;
+  display: flex; align-items: center; gap: 12px;
 }
 .month summary::-webkit-details-marker { display: none; }
-.month details.recs > summary::before { content: "+"; font: 300 1.1rem/1 var(--num); color: var(--muted); }
-.month details.recs[open] > summary::before { content: "−"; }
-.month details.recs > summary:hover { background: var(--glass-2); }
+.month details.recs > summary h3 { margin: 0; font-size: 1.05rem; font-weight: 600; }
+.month details.recs > summary .p-sub { color: var(--muted); font-size: .82rem; }
+.month details.recs > summary .mchev { width: 9px; height: 9px; margin: 0 2px 3px 2px; }
+.month details.recs[open] > summary .mchev { transform: rotate(45deg); margin-bottom: 6px; }
+.month details.recs > summary:hover .mchev { border-color: var(--text); }
 .month details.recs[open] > summary { margin-bottom: 20px; }
 
 /* 月份標題：左邊箭頭，點一下展開／收合整個月份 */
