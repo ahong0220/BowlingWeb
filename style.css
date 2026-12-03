@@ -488,3 +488,17 @@ select option { background: #1c1c1e; color: var(--text); }
   .date-pick { min-width: 120px; min-height: 40px; padding: 6px 10px; }
   #editor .mode-pick { flex: 1 1 auto; }
 }
+
+/* 手機：模式切換縮小靠左；登入列精簡 */
+@media (max-width: 600px) {
+  .mode-tabs { display: inline-flex; width: auto; margin-top: 20px; padding: 2px; }
+  .mode-tabs button { flex: 0 0 auto; padding: 6px 14px; font-size: .85rem; gap: 6px; }
+  .mode-tabs button span { font-size: .72rem; }
+  .authbar { margin-top: 10px; min-height: 0; gap: 4px; }
+  .authbar #whoami { font-size: .75rem; }
+  .authbar button.ghost { padding: 5px 10px; font-size: .8rem; border: 1px solid var(--line); }
+}
+@media (max-width: 600px) {
+  .toolbar { gap: 6px; margin-top: 10px; }
+  .toolbar > button:not(#btnNew), .toolbar > .btn { padding: 6px 12px; font-size: .8rem; }
+}

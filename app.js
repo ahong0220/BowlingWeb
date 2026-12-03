@@ -136,7 +136,8 @@ async function setUser(u) {
   $("#btnLogin").hidden = !sb || !!u;
   $("#btnLogout").hidden = !u;
   $("#btnPass").hidden = !u;
-  $("#whoami").textContent = u ? (isEditor ? u.email : `${u.email}（不是編輯者）`) : "";
+  // 不顯示管理員信箱；只在登入的帳號沒有編輯權限時提示
+  $("#whoami").textContent = u && !isEditor ? "此帳號沒有編輯權限" : "";
 }
 
 if (sb) {
