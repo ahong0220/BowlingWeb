@@ -104,7 +104,7 @@ h2.sec { display: flex; align-items: center; gap: 10px; }
 .card:first-child { border-left: 0; padding-left: 0; }
 .card .label { color: var(--muted); font-size: .9rem; font-weight: 500; }
 .card .value {
-  font-family: var(--num); font-weight: 200; font-size: clamp(2.8rem, 5.4vw, 4.6rem);
+  font-family: var(--num); font-weight: 200; font-size: clamp(2.8rem, 4.4vw, 3.9rem);
   letter-spacing: -.045em; line-height: 1.05; margin: 14px 0 10px;
   font-variant-numeric: tabular-nums; white-space: nowrap;
 }
