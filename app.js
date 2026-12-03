@@ -578,6 +578,7 @@ function monthHtml(m, list, avgOf, olderMonths) {
   const all = rows.flatMap((r) => r.games);
   const bestAvg = rows[0]?.avg;
   const monthHigh = Math.max(...all);
+  const monthTotal = Math.max(...rows.map((r) => r.total)), monthSeries = Math.max(...rows.map((r) => r.bestSeries));
   rows.forEach((r) => Object.assign(r, { cmp: diffHtml(r.name, r.avg, avgOf, olderMonths) }));
   const improved = rows.filter((r) => r.cmp.diff > 0).sort((a, b) => b.cmp.diff - a.cmp.diff)[0];
   const badge = improved ? `<span class="badge">本月進步最多：${plink(improved.name)} ↑ ${fmt(improved.cmp.diff)}</span>` : "";
@@ -585,7 +586,7 @@ function monthHtml(m, list, avgOf, olderMonths) {
     <thead><tr><th>#</th><th>選手</th><th>月均分</th><th>較前次</th><th>局數</th><th>月總分</th><th>單日最高總分</th><th>最高分</th><th>全倒率</th><th>補中率</th><th>開花率</th><th>200+ 局數</th><th>250+ 局數</th></tr></thead>
     <tbody>${rows.map((r, i) => `<tr class="${i === 0 ? "top1" : ""}"><td>${medal(i)}</td><td style="text-align:left">${plink(r.name)}</td>
       <td class="bar ${r.avg === bestAvg ? "best" : "strong"}" style="--w:${barW(r.avg, bestAvg)}">${fmt(r.avg)}</td><td>${r.cmp.html}</td><td>${r.games.length}</td>
-      <td>${r.total}</td><td>${r.bestSeries}</td><td class="${r.high === monthHigh ? "best" : ""}">${r.high}</td>${rateTd(r, "strikeRate")}${rateTd(r, "spareRate")}${rateTd(r, "splitRate")}<td>${r.over200}</td><td>${r.over250}</td></tr>`).join("")}</tbody>
+      <td class="${r.total === monthTotal ? "best" : ""}">${r.total}</td><td class="${r.bestSeries === monthSeries ? "best" : ""}">${r.bestSeries}</td><td class="${r.high === monthHigh ? "best" : ""}">${r.high}</td>${rateTd(r, "strikeRate")}${rateTd(r, "spareRate")}${rateTd(r, "splitRate")}<td>${r.over200}</td><td>${r.over250}</td></tr>`).join("")}</tbody>
   </table>`;
   return `<section class="month" data-m="${m}">
     <details class="month-fold" data-rank="${m}" ${rankOpen(m) ? "open" : ""}>
