@@ -422,3 +422,46 @@ select option { background: #1c1c1e; color: var(--text); }
 @media (max-width: 600px) {
   .grid select.name-sel, .grid .name-pick input.name { width: 100%; min-height: 46px; font-weight: 500; }
 }
+
+/* ---------- 手機版編輯：精簡尺寸（iPhone 約 390–440px 寬） ---------- */
+@media (max-width: 600px) {
+  dialog:not(.img-dialog):not(.small-dialog) { padding: 12px 12px 0; }
+  dialog h2 { font-size: 1.15rem; margin-bottom: 4px; }
+  dialog .row { gap: 8px; margin: 8px 0; }
+  dialog .row.end { margin: 12px -12px 0; padding: 8px 12px calc(8px + env(safe-area-inset-bottom)); }
+  dialog .row.end button { padding: 10px; font-size: .95rem; }
+  dialog label { font-size: .78rem; gap: 3px; }
+  .hint { font-size: .75rem; margin: 4px 0; }
+
+  /* 日期與類型同一行，地點一行 */
+  #editor .row:first-of-type > label { flex: 1 1 52%; }
+  #editor .mode-pick { flex: 1 1 40%; column-gap: 10px; }
+  .mode-pick legend { font-size: .78rem; margin-bottom: 2px; }
+  .mode-pick label { padding: 4px 0; font-size: .9rem; }
+  #editor input[type="date"], .place-row select, .place-row input { min-height: 40px; padding: 6px 10px; }
+  .place-field { gap: 3px; }
+  .place-field > label { font-size: .78rem; }
+
+  /* 選手卡片：姓名、均分、刪除同一行 */
+  #edGrid tr { gap: 6px; padding: 8px; margin-bottom: 6px; border-radius: 12px; }
+  #edGrid td.nm { grid-column: 1 / 4; grid-row: 1; }
+  #edGrid td.avg {
+    grid-column: 4; grid-row: 1; display: block; text-align: right; align-self: center;
+    padding: 0; border: 0; font-size: .85rem; line-height: 1.2; white-space: normal;
+  }
+  #edGrid td.avg::before { font-size: .65rem; margin-bottom: 1px; }
+  #edGrid td.rmc { grid-column: 5; grid-row: 1; }
+  #edGrid td[data-l]::before { font-size: .65rem; margin-bottom: 2px; }
+  #edGrid .name-pick { gap: 4px; }
+  .grid select.name-sel, .grid .name-pick input.name { min-height: 38px; padding-top: 5px; padding-bottom: 5px; }
+  #edGrid input.score, #edGrid input.bonus-in { min-height: 40px; font-size: 16px; padding: 4px 2px; border-radius: 8px; }
+  #edGrid .rm { width: 36px; height: 36px; font-size: 1rem; }
+  #editor .row:not(.end) > button { padding: 8px 6px; font-size: .88rem; }
+
+  /* 影片／圖片區精簡 */
+  .videos-grid { gap: 6px; }
+  .vg { padding: 8px; gap: 6px; border-radius: 12px; }
+  .vg input { min-height: 38px; padding: 6px 10px; font-size: 16px; }
+  .img-row { min-height: 30px; }
+  .img-up { padding: 5px 12px; font-size: .8rem; }
+}
