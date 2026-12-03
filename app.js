@@ -434,6 +434,10 @@ function renderRanking(stats) {
 
 const openMonths = new Set(); // 使用者展開的月份（重新繪製時保留）
 const openDays = new Set();   // 使用者展開的單日紀錄（date|mode）
+// 每月排行榜：最新月份預設展開，其他月份預設收合；使用者點過就記住
+const rankToggled = new Map();
+let newestMonth = "";
+const rankOpen = (m) => rankToggled.has(m) ? rankToggled.get(m) : m === newestMonth;
 
 function renderMonths() {
   const el = $("#months");
@@ -448,6 +452,7 @@ function renderMonths() {
   });
   // 各月每位選手的均分，供「較上月」比較
   const keys = [...groups.keys()];  // 新到舊
+  newestMonth = keys[0] || "";
   const avgOf = new Map(keys.map((m) => [m, monthPlayerAvgs(groups.get(m))]));
   el.innerHTML = keys.map((m, i) => monthHtml(m, groups.get(m), avgOf, keys.slice(i + 1))).join("");
   // 編輯按鈕在可折疊的標題列裡，按下時不要同時展開／收合
@@ -455,6 +460,7 @@ function renderMonths() {
   el.querySelectorAll("details[data-month]").forEach((d) => d.ontoggle = () => {
     d.open ? openMonths.add(d.dataset.month) : openMonths.delete(d.dataset.month);
   });
+  el.querySelectorAll("details[data-rank]").forEach((d) => d.ontoggle = () => rankToggled.set(d.dataset.rank, d.open));
   el.querySelectorAll("details[data-day]").forEach((d) => d.ontoggle = () => {
     d.open ? openDays.add(d.dataset.day) : openDays.delete(d.dataset.day);
   });
@@ -513,14 +519,17 @@ function monthHtml(m, list, avgOf, olderMonths) {
   const improved = rows.filter((r) => r.cmp.diff > 0).sort((a, b) => b.cmp.diff - a.cmp.diff)[0];
   const badge = improved ? `<span class="badge">本月進步最多：${plink(improved.name)} ↑ ${fmt(improved.cmp.diff)}</span>` : "";
   const table = `<table>
-    <thead><tr><th>#</th><th>選手</th><th>${+m.slice(5)} 月均分</th><th>較上月</th><th>${+m.slice(5)} 月總分</th><th>局數</th><th>最高分</th><th>單日最高總分</th><th>全倒率</th><th>補中率</th><th>開花率</th><th>200+ 局數</th><th>250+ 局數</th></tr></thead>
+    <thead><tr><th>#</th><th>選手</th><th>${+m.slice(5)} 月均分</th><th>較上月</th><th>局數</th><th>最高分</th><th>單日最高總分</th><th>${+m.slice(5)} 月總分</th><th>全倒率</th><th>補中率</th><th>開花率</th><th>200+ 局數</th><th>250+ 局數</th></tr></thead>
     <tbody>${rows.map((r, i) => `<tr class="${i === 0 ? "top1" : ""}"><td>${medal(i)}</td><td style="text-align:left">${plink(r.name)}</td>
-      <td class="bar ${r.avg === bestAvg ? "best" : "strong"}" style="--w:${barW(r.avg, bestAvg)}">${fmt(r.avg)}</td><td>${r.cmp.html}</td><td>${r.total}</td><td>${r.games.length}</td>
-      <td class="${r.high === monthHigh ? "best" : ""}">${r.high}</td><td>${r.bestSeries}</td>${rateTd(r, "strikeRate")}${rateTd(r, "spareRate")}${rateTd(r, "splitRate")}<td>${r.over200}</td><td>${r.over250}</td></tr>`).join("")}</tbody>
+      <td class="bar ${r.avg === bestAvg ? "best" : "strong"}" style="--w:${barW(r.avg, bestAvg)}">${fmt(r.avg)}</td><td>${r.cmp.html}</td><td>${r.games.length}</td>
+      <td class="${r.high === monthHigh ? "best" : ""}">${r.high}</td><td>${r.bestSeries}</td><td>${r.total}</td>${rateTd(r, "strikeRate")}${rateTd(r, "spareRate")}${rateTd(r, "splitRate")}<td>${r.over200}</td><td>${r.over250}</td></tr>`).join("")}</tbody>
   </table>`;
   return `<section class="month" data-m="${m}">
     <div class="month-head"><h2><span class="yr">${m.slice(0, 4)}</span>${+m.slice(5)} 月</h2>${badge}</div>
-    <div class="table-wrap">${table}</div>
+    <details data-rank="${m}" ${rankOpen(m) ? "open" : ""}>
+      <summary>本月排行榜（${rows.length} 人）</summary>
+      <div class="table-wrap month-rank">${table}</div>
+    </details>
     <details data-month="${m}" ${openMonths.has(m) ? "open" : ""}>
       <summary>本月打球紀錄（${list.length} 次）</summary>
       <p class="color-key"><span><span class="game-high">■</span> 該局最高分</span><span><span class="day-high">■</span> 當日最高分</span>${list.some(({ s }) => s.videos.some(Boolean)) ? `<span><span class="vid demo">▶ 第 N 局</span> 點一下觀看該局影片</span>` : ""}${list.some(({ s }) => s.images.some(Boolean)) ? `<span><span class="img-btn demo">${IMG_ICON}</span> 點一下查看該局圖片</span>` : ""}${list.some(({ s }) => Object.keys(s.frames).length) ? `<span><span class="fr-score demo">190</span> 點分數查看該局 10 格紀錄</span>` : ""}${list.some(({ s }) => s.mode === "league" && Object.keys(s.bonus).length) ? `<span><span class="bonus">+N</span> 週賽加分（只用於該場排名，不計入統計）</span>` : ""}</p>
