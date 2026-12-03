@@ -77,11 +77,15 @@ on conflict (id) do nothing;
 drop policy if exists "編輯者可上傳圖片" on storage.objects;
 drop policy if exists "編輯者可修改圖片" on storage.objects;
 drop policy if exists "編輯者可刪除圖片" on storage.objects;
+drop policy if exists "編輯者可列出圖片" on storage.objects;
 create policy "編輯者可上傳圖片" on storage.objects for insert to authenticated
   with check (bucket_id = 'photos' and public.is_editor());
 create policy "編輯者可修改圖片" on storage.objects for update to authenticated
   using (bucket_id = 'photos' and public.is_editor()) with check (bucket_id = 'photos' and public.is_editor());
 create policy "編輯者可刪除圖片" on storage.objects for delete to authenticated
+  using (bucket_id = 'photos' and public.is_editor());
+-- 刪除檔案也需要 select 權限（見 migrate-007-photo-cleanup.sql）
+create policy "編輯者可列出圖片" on storage.objects for select to authenticated
   using (bucket_id = 'photos' and public.is_editor());
 
 -- 地點清單（見 migrate-006-places.sql）

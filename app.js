@@ -86,7 +86,7 @@ window.addEventListener("pageshow", (e) => { if (e.persisted) resumeLive(); });
 // 保險：頁面開著時每 60 秒檢查一次
 setInterval(() => { if (sb && !document.hidden) fetchRemote(); }, 60000);
 
-let fetchSeq = 0;
+let fetchSeq = 0, sweptOnce = false;
 async function fetchRemote() {
   const seq = ++fetchSeq;
   const { data: rows, error } = await sb.from("sessions").select("*").order("date", { ascending: false });
@@ -105,6 +105,7 @@ async function fetchRemote() {
   placeList = pl.error ? null : pl.data;
   notice("");
   render();
+  if (isEditor && !sweptOnce) { sweptOnce = true; sweepPhotos(); }
 }
 
 async function loadBackup() {
@@ -151,6 +152,7 @@ async function persist(upserts = [], deletes = []) {
       if (error) throw error;
     }
     await fetchRemote();
+    sweepPhotos();
     return true;
   } catch (e) {
     console.error(e);
@@ -170,6 +172,7 @@ async function setUser(u) {
     isEditor = !!rows?.length;
   }
   document.body.classList.toggle("view-mode", !isEditor);
+  if (isEditor && online && !sweptOnce) { sweptOnce = true; sweepPhotos(); }   // 登入後順便清理用不到的圖片
   $("#btnLogin").hidden = !sb || !!u;
   $("#btnLogout").hidden = !u;
   $("#btnPass").hidden = !u;
@@ -628,6 +631,48 @@ async function uploadImage(file, game) {
   return sb.storage.from("photos").getPublicUrl(path).data.publicUrl;
 }
 
+/* 刪除用不到的圖片：網頁上移除、換掉或整筆刪除後，Storage 裡的檔案也一起刪掉 */
+const PHOTO_PREFIX = "/storage/v1/object/public/photos/";
+const photoPath = (u) => {
+  try { const p = new URL(u).pathname, i = p.indexOf(PHOTO_PREFIX); return i < 0 ? null : decodeURIComponent(p.slice(i + PHOTO_PREFIX.length)); }
+  catch { return null; }
+};
+const usedPhotos = () => new Set(allSessions.flatMap((s) => s.images).map((u) => u && photoPath(u)).filter(Boolean));
+// 只刪除目前沒有任何紀錄在用的檔案
+async function removePhotos(urls) {
+  if (!sb || !isEditor || !online) return;
+  const used = usedPhotos();
+  const paths = [...new Set(urls.map((u) => u && photoPath(u)).filter((p) => p && !used.has(p)))];
+  if (!paths.length) return;
+  const { error } = await sb.storage.from("photos").remove(paths);
+  if (error) console.error(error);
+}
+// 清掉以前留下的孤兒檔案（只刪 6 小時以前上傳、且沒有紀錄在用的，避免誤刪別人正在編輯中剛上傳的圖）
+let sweeping = false;
+async function sweepPhotos() {
+  if (!sb || !isEditor || !online || sweeping) return;
+  sweeping = true;
+  try {
+    const bucket = sb.storage.from("photos"), used = usedPhotos(), cutoff = Date.now() - 6 * 3600e3, orphans = [];
+    const scan = async (dir) => {
+      const { data, error } = await bucket.list(dir, { limit: 1000 });
+      if (error) throw error;
+      for (const f of data || []) {
+        const p = dir ? `${dir}/${f.name}` : f.name;
+        if (!f.id) { await scan(p); continue; }   // 資料夾
+        const t = Date.parse(f.created_at || f.updated_at || "");
+        if (!used.has(p) && t && t < cutoff) orphans.push(p);
+      }
+    };
+    await scan("");
+    for (let i = 0; i < orphans.length; i += 100) {
+      const { error } = await bucket.remove(orphans.slice(i, i + 100));
+      if (error) throw error;
+    }
+  } catch (e) { console.error("清理圖片失敗", e); }
+  finally { sweeping = false; }
+}
+
 /* ---------- 地點下拉選單 ---------- */
 const NEW_PLACE = "__new_place__";
 let placeList = null; // 線上地點表 [{name, created_at}]；讀不到時為 null，改用紀錄裡出現過的地點
@@ -672,9 +717,11 @@ $("#edDate").addEventListener("click", () => { try { $("#edDate").showPicker?.()
 
 /* ---------- 編輯器 ---------- */
 let edRows = [], edGames = 3, edVideos = [], edImages = [];
+let edUploaded = [], edSaved = false; // 這次編輯上傳過的圖片；沒儲存就關掉時要刪掉
 
 function openEditor(idx = -1) {
   editingIndex = idx;
+  edUploaded = []; edSaved = false;
   $("#edError").textContent = "";
   if (idx >= 0) {
     const s = data.sessions[idx];
@@ -812,7 +859,7 @@ function drawVideos() {
     const lbl = f.closest(".img-up");
     lbl.classList.add("loading"); lbl.querySelector("span").textContent = "上傳中…";
     $("#edError").textContent = "";
-    try { edImages[g] = await uploadImage(file, g); }
+    try { edImages[g] = await uploadImage(file, g); edUploaded.push(edImages[g]); }
     catch (e) { $("#edError").textContent = `第 ${g + 1} 局圖片上傳失敗：${e.message || e}`; }
     drawVideos();
   });
@@ -862,11 +909,17 @@ $("#edRemoveGame").onclick = () => {
   edGames--; edRows.forEach((r) => r.scores.length = Math.min(r.scores.length, edGames)); edVideos.length = Math.min(edVideos.length, edGames); edImages.length = Math.min(edImages.length, edGames); drawGrid();
 };
 $("#edCancel").onclick = () => $("#editor").close();
+// 沒儲存就關閉：這次上傳的圖片都用不到了
+$("#editor").addEventListener("close", () => { if (!edSaved && edUploaded.length) removePhotos(edUploaded); edUploaded = []; });
 $("#edDelete").onclick = async () => {
   if (editingIndex < 0) return;
   const s = data.sessions[editingIndex];
   if (!confirm(`確定刪除 ${s.date}（${MODES[s.mode]}）的紀錄？`)) return;
-  if (await persist([], [{ date: s.date, mode: s.mode }])) $("#editor").close();
+  if (await persist([], [{ date: s.date, mode: s.mode }])) {
+    edSaved = true;
+    removePhotos([...s.images, ...edUploaded]);
+    $("#editor").close();
+  }
 };
 
 $("#editorForm").onsubmit = async (e) => {
@@ -911,7 +964,14 @@ $("#editorForm").onsubmit = async (e) => {
   // 編輯時改了日期或類型：新資料寫入後，刪掉舊的那筆
   const deletes = old && keyOf(old) !== keyOf(session) ? [{ date: old.date, mode: old.mode }] : [];
   await ensurePlace(session.note);
-  if (await persist([session], deletes)) $("#editor").close();
+  // 會被換掉的圖片：原本這筆的、被覆蓋的那筆的、這次上傳但又移除的
+  const replaced = allSessions.find((s) => s.date === date && s.mode === mode);
+  const candidates = [...(old?.images || []), ...(replaced?.images || []), ...edUploaded];
+  if (await persist([session], deletes)) {
+    edSaved = true;
+    removePhotos(candidates);
+    $("#editor").close();
+  }
 };
 
 /* ---------- 選手管理（改名） ---------- */
