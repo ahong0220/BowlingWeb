@@ -800,76 +800,181 @@ function cleanFrames(g) {
   const s = [...new Set((Array.isArray(g.s) ? g.s : []).map(Number))].filter((i) => b.freshAt[i] && r[i] >= 1 && r[i] <= 8).sort((x, y) => x - y);
   return { r, s };
 }
-// 10 格計分板；cur = 目前輸入中的那一格（輸入視窗用）
-function boardHtml(g, cur = -1) {
-  const b = bowlGame(g.r), sp = new Set(g.s || []);
-  return `<div class="fboard">${b.frames.map((F, k) => {
+/* 以「格」為單位的 10 格資料：fr = [[第1格各球], …, [第10格各球]]，可以有尚未填的空格 */
+function rollsToFrames(g) {
+  const b = bowlGame(g.r), fr = b.frames.map((F) => F.idx.map((i) => g.r[i]));
+  const sp = new Set();
+  b.frames.forEach((F, f) => F.idx.forEach((i, j) => { if ((g.s || []).includes(i)) sp.add(`${f}:${j}`); }));
+  return { fr, sp };
+}
+// 某一格第 j 球能不能打、打之前是不是全新一輪、剩幾瓶
+function ballState(fr, f, j) {
+  const a = fr[f];
+  if (j > a.length) return { ok: false };
+  if (f < 9) {
+    if (j === 0) return { ok: true, fresh: true, left: 10 };
+    if (j === 1 && a[0] < 10) return { ok: true, fresh: false, left: 10 - a[0] };
+    return { ok: false };
+  }
+  if (j === 0) return { ok: true, fresh: true, left: 10 };
+  if (j === 1) return a[0] === 10 ? { ok: true, fresh: true, left: 10 } : { ok: true, fresh: false, left: 10 - a[0] };
+  if (j === 2) {
+    if (a[1] == null) return { ok: false };
+    if (a[0] === 10) return a[1] === 10 ? { ok: true, fresh: true, left: 10 } : { ok: true, fresh: false, left: 10 - a[1] };
+    if (a[0] + a[1] === 10) return { ok: true, fresh: true, left: 10 };
+  }
+  return { ok: false };
+}
+const frameDone = (fr, f) => {
+  const a = fr[f];
+  return f < 9 ? a[0] === 10 || a.length === 2 : a.length === 3 || (a.length === 2 && a[0] !== 10 && a[0] + a[1] < 10);
+};
+// 每格的符號與累計分數（中間有空格時，後面的累計先空著）
+function scoreFrames(fr) {
+  const out = [];
+  let run = 0, stop = false;
+  for (let f = 0; f < 10; f++) {
+    const a = fr[f], marks = [];
+    let fresh = true, left = 10;
+    a.forEach((v) => {
+      marks.push(fresh ? (v === 10 ? "X" : v === 0 ? "-" : String(v)) : (v === left ? "/" : v === 0 ? "-" : String(v)));
+      if (fresh) { if (v === 10) left = 10; else { fresh = false; left = 10 - v; } } else { fresh = true; left = 10; }
+    });
+    let sc = null;
+    if (!stop && frameDone(fr, f)) {
+      const next = [];
+      for (let g = f + 1; g < 10 && next.length < 2; g++) { next.push(...fr[g]); if (!frameDone(fr, g)) break; }
+      if (f === 9) sc = sum(a);
+      else if (a[0] === 10) sc = next.length >= 2 ? 10 + next[0] + next[1] : null;
+      else if (a[0] + a[1] === 10) sc = next.length >= 1 ? 10 + next[0] : null;
+      else sc = a[0] + a[1];
+    }
+    if (sc == null) stop = true; else run += sc;
+    out.push({ marks, cum: sc == null ? null : run });
+  }
+  const done = fr.every((_, f) => frameDone(fr, f));
+  return { frames: out, done, total: done ? run : null, run };
+}
+// 10 格計分板；editable 時每一球都可以點，cur = 目前要輸入的那一球
+function boardFrames(fr, sp, cur = null, editable = false) {
+  const sc = scoreFrames(fr);
+  return `<div class="fboard${editable ? " editable" : ""}">${sc.frames.map((F, f) => {
     // 第 1–9 格的全倒畫在右邊那一小格（跟球館計分螢幕一樣）
-    const cells = k < 9 && F.marks[0] === "X" ? [{ m: "" }, { m: "X" }]
-      : Array.from({ length: k === 9 ? 3 : 2 }, (_, j) => ({ m: F.marks[j] ?? "", sp: sp.has(F.idx[j]) }));
-    return `<div class="fb${k === 9 ? " f10" : ""}${k === cur ? " cur" : ""}">
-    <div class="fb-n">${k + 1}</div>
-    <div class="fb-m">${cells.map((c) => `<span class="${c.m === "X" ? "x" : c.m === "/" ? "sl" : ""}${c.sp ? " sp" : ""}">${c.m}</span>`).join("")}</div>
+    const cells = f < 9 && fr[f][0] === 10 ? [{ m: "", j: 0 }, { m: "X", j: 0 }]
+      : Array.from({ length: f === 9 ? 3 : 2 }, (_, j) => ({ m: F.marks[j] ?? "", j }));
+    return `<div class="fb${f === 9 ? " f10" : ""}${cur && cur.f === f ? " cur" : ""}" data-f="${f}">
+    <div class="fb-n">${f + 1}</div>
+    <div class="fb-m">${cells.map((c, k) => {
+      const on = cur && cur.f === f && cur.j === c.j && (k === cells.length - 1 || cells[k + 1].j !== c.j);
+      const cls = [c.m === "X" ? "x" : c.m === "/" ? "sl" : "", sp.has(`${f}:${c.j}`) && c.m ? "sp" : "", on ? "on" : ""].join(" ").trim();
+      return `<span class="${cls}"${editable ? ` data-f="${f}" data-j="${c.j}"` : ""}>${c.m}</span>`;
+    }).join("")}</div>
     <div class="fb-c">${F.cum ?? ""}</div></div>`;
   }).join("")}</div>`;
 }
+function boardHtml(g) {
+  const { fr, sp } = rollsToFrames(g);
+  return boardFrames(fr, sp);
+}
 
-/* 輸入 10 格的視窗 */
-let frEdit = null; // { ri, gi, r: [], s: [] }
+/* 輸入 10 格的視窗：點計分板上的任一格可跳過去修改 */
+let frEdit = null; // { ri, gi, fr, sp, cur: {f, j} | null }
+const firstHole = (fr) => { const f = fr.findIndex((_, k) => !frameDone(fr, k)); return f < 0 ? null : { f, j: fr[f].length }; };
 function openFrameEditor(ri, gi) {
-  const row = edRows[ri], cur = row.frames?.[gi];
-  frEdit = { ri, gi, r: cur ? [...cur.r] : [], s: cur ? [...cur.s] : [] };
+  const row = edRows[ri], g = row.frames?.[gi];
+  const { fr, sp } = g ? rollsToFrames(g) : { fr: Array.from({ length: 10 }, () => []), sp: new Set() };
+  frEdit = { ri, gi, fr, sp, cur: firstHole(fr) };
   $("#frTitle").textContent = `${row.name.trim() || "選手"}・第 ${gi + 1} 局`;
-  $("#frClear").hidden = !cur;
+  $("#frClear").hidden = !g;
   $("#frError").textContent = "";
   drawFrameEditor();
   $("#frameDlg").showModal();
 }
+// 開花的對象：游標所在那一球（已填）或剛輸入的上一球
+function splitTarget() {
+  const { fr, cur } = frEdit;
+  if (cur && fr[cur.f][cur.j] != null) return cur;
+  if (cur && cur.j > 0) return { f: cur.f, j: cur.j - 1 };
+  const f = cur ? cur.f - 1 : 9;
+  for (let g = f; g >= 0; g--) if (fr[g].length) return { f: g, j: fr[g].length - 1 };
+  return null;
+}
+const splitOk = (fr, p) => p && fr[p.f][p.j] >= 1 && fr[p.f][p.j] <= 8 && ballState(fr, p.f, p.j).fresh;
+// 改了某一球後，同一格後面不合理的球清掉、不合理的開花標記拿掉
+function tidyFrame(f) {
+  const { fr, sp } = frEdit, a = fr[f];
+  for (let k = 1; k < a.length; k++) {
+    const st = ballState(fr, f, k);
+    if (!st.ok || a[k] > st.left) { a.length = k; break; }
+  }
+  for (const key of [...sp]) { const [x, y] = key.split(":").map(Number); if (!splitOk(fr, { f: x, j: y })) sp.delete(key); }
+}
 function drawFrameEditor() {
-  const g = frEdit, b = bowlGame(g.r), sp = new Set(g.s);
-  $("#frBoard").innerHTML = boardHtml(g, b.done ? -1 : b.frame);
-  const lastCum = [...b.frames].reverse().find((F) => F.cum != null)?.cum;
-  $("#frTotal").innerHTML = b.done ? `總分 <b>${b.total}</b>`
-    : g.r.length ? `第 ${b.frame + 1} 格・目前 <b>${lastCum ?? 0}</b>` : "從第 1 格開始輸入";
-  // 不可能的按鍵變灰
-  const last = g.r.length - 1;
-  const lastFresh = last >= 0 && b.freshAt[last];
+  const { fr, sp, cur } = frEdit, sc = scoreFrames(fr);
+  $("#frBoard").innerHTML = boardFrames(fr, sp, cur, true);
+  $("#frTotal").innerHTML = sc.done ? `總分 <b>${sc.total}</b>`
+    : cur ? `第 ${cur.f + 1} 格第 ${cur.j + 1} 球・目前 <b>${sc.frames.filter((F) => F.cum != null).pop()?.cum ?? 0}</b>` : "";
+  const st = cur ? ballState(fr, cur.f, cur.j) : { ok: false };
+  const tgt = splitTarget();
   document.querySelectorAll("#frPad [data-k]").forEach((btn) => {
     const k = btn.dataset.k;
     let ok;
-    if (k === "back") ok = g.r.length > 0;
-    else if (k === "split") ok = last >= 0 && lastFresh && g.r[last] >= 1 && g.r[last] <= 8;   // 開花只標在新一輪的第一球
-    else if (b.done) ok = false;
-    else if (k === "X") ok = b.fresh;
-    else if (k === "/") ok = !b.fresh;
-    else ok = b.fresh || +k < b.left;
+    if (k === "back") ok = fr.some((a) => a.length);
+    else if (k === "split") ok = splitOk(fr, tgt);
+    else if (!st.ok) ok = false;
+    else if (k === "X") ok = st.fresh;
+    else if (k === "/") ok = !st.fresh;
+    else ok = +k < st.left;
     btn.disabled = !ok;
-    if (k === "split") btn.classList.toggle("on", sp.has(last));
+    if (k === "split") btn.classList.toggle("on", !!tgt && sp.has(`${tgt.f}:${tgt.j}`));
   });
-  $("#frDone").disabled = !b.done;
+  $("#frDone").disabled = !sc.done;
 }
 function frameKey(k) {
-  const g = frEdit, b = bowlGame(g.r);
+  const e = frEdit, { fr, sp } = e;
   if (k === "back") {
-    if (!g.r.length) return;
-    const i = g.r.length - 1;
-    g.r.pop(); g.s = g.s.filter((x) => x !== i);
+    let p = e.cur;
+    if (!p || fr[p.f][p.j] == null) {   // 游標在空格：退回上一球
+      p = p && p.j > 0 ? { f: p.f, j: p.j - 1 } : null;
+      if (!p) for (let g = (e.cur ? e.cur.f : 10) - 1; g >= 0; g--) if (fr[g].length) { p = { f: g, j: fr[g].length - 1 }; break; }
+      if (!p) return;
+    }
+    fr[p.f].length = p.j;
+    tidyFrame(p.f);
+    e.cur = p;
   } else if (k === "split") {
-    const i = g.r.length - 1;
-    g.s = g.s.includes(i) ? g.s.filter((x) => x !== i) : [...g.s, i].sort((x, y) => x - y);
+    const t = splitTarget();
+    if (!splitOk(fr, t)) return;
+    const key = `${t.f}:${t.j}`;
+    sp.has(key) ? sp.delete(key) : sp.add(key);
   } else {
-    if (b.done) return;
-    const v = k === "X" ? 10 : k === "/" ? b.left : +k;
-    if (k === "X" && !b.fresh) return;
-    if (k === "/" && b.fresh) return;
-    if (k !== "X" && k !== "/" && !b.fresh && v >= b.left) return;
-    g.r.push(v);
+    if (!e.cur) return;
+    const { f, j } = e.cur, st = ballState(fr, f, j);
+    if (!st.ok) return;
+    const v = k === "X" ? 10 : k === "/" ? st.left : +k;
+    if ((k === "X" && !st.fresh) || (k === "/" && st.fresh) || (k !== "X" && k !== "/" && v >= st.left)) return;
+    fr[f][j] = v;
+    tidyFrame(f);
+    // 輸入後跳到下一個還沒填的球（從頭找第一個空位）
+    e.cur = firstHole(fr);
   }
   drawFrameEditor();
 }
 $("#frPad").addEventListener("click", (e) => {
   const btn = e.target.closest("[data-k]");
   if (btn && !btn.disabled) frameKey(btn.dataset.k);
+});
+// 點計分板：點某一球就跳到那一球；點格子其他地方就跳到該格第一球
+$("#frBoard").addEventListener("click", (e) => {
+  const { fr } = frEdit;
+  const cell = e.target.closest("[data-j]"), box = e.target.closest(".fb[data-f]");
+  if (!box) return;
+  const f = +box.dataset.f;
+  let j = cell ? +cell.dataset.j : 0;
+  if (!ballState(fr, f, j).ok) j = Math.min(fr[f].length, j);          // 不能跳過前面還沒填的球
+  while (j > 0 && !ballState(fr, f, j).ok) j--;
+  frEdit.cur = { f, j };
+  drawFrameEditor();
 });
 $("#frameDlg").addEventListener("keydown", (e) => {
   const map = { x: "X", X: "X", "/": "/", "-": "0", Backspace: "back", s: "split", S: "split" };
@@ -888,12 +993,14 @@ $("#frClear").onclick = () => {
   drawGrid();
 };
 $("#frDone").onclick = () => {
-  const b = bowlGame(frEdit.r);
-  if (!b.done) { $("#frError").textContent = "10 格還沒打完。"; return; }
+  const { fr, sp } = frEdit, sc = scoreFrames(fr);
+  if (!sc.done) { $("#frError").textContent = "10 格還沒打完。"; return; }
+  const r = [], s = [];
+  fr.forEach((a, f) => a.forEach((v, j) => { if (sp.has(`${f}:${j}`)) s.push(r.length); r.push(v); }));
   const row = edRows[frEdit.ri];
   row.frames = row.frames || [];
-  row.frames[frEdit.gi] = { r: [...frEdit.r], s: [...frEdit.s] };
-  row.scores[frEdit.gi] = String(b.total);
+  row.frames[frEdit.gi] = { r, s };
+  row.scores[frEdit.gi] = String(sc.total);
   $("#frameDlg").close();
   drawGrid();
 };
