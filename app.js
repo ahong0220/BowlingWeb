@@ -105,7 +105,7 @@ async function fetchRemote() {
   placeList = pl.error ? null : pl.data;
   notice("");
   render();
-  if (isEditor && !sweptOnce) { sweptOnce = true; sweepPhotos(); }
+  if (isEditor && !sweptOnce) { sweptOnce = true; sweepQuiet(); }
 }
 
 async function loadBackup() {
@@ -152,7 +152,7 @@ async function persist(upserts = [], deletes = []) {
       if (error) throw error;
     }
     await fetchRemote();
-    sweepPhotos();
+    sweepQuiet();
     return true;
   } catch (e) {
     console.error(e);
@@ -172,7 +172,7 @@ async function setUser(u) {
     isEditor = !!rows?.length;
   }
   document.body.classList.toggle("view-mode", !isEditor);
-  if (isEditor && online && !sweptOnce) { sweptOnce = true; sweepPhotos(); }   // 登入後順便清理用不到的圖片
+  if (isEditor && online && !sweptOnce) { sweptOnce = true; sweepQuiet(); }   // 登入後順便清理用不到的圖片
   $("#btnLogin").hidden = !sb || !!u;
   $("#btnLogout").hidden = !u;
   $("#btnPass").hidden = !u;
@@ -648,30 +648,49 @@ async function removePhotos(urls) {
   if (error) console.error(error);
 }
 // 清掉以前留下的孤兒檔案（只刪 6 小時以前上傳、且沒有紀錄在用的，避免誤刪別人正在編輯中剛上傳的圖）
+// graceMs：只刪這麼久以前上傳的；手動清理時用較短的時間。回傳 { total, used, removed } 方便顯示結果
 let sweeping = false;
-async function sweepPhotos() {
-  if (!sb || !isEditor || !online || sweeping) return;
+async function sweepPhotos(graceMs = 6 * 3600e3) {
+  if (!sb || !isEditor || !online || sweeping) return null;
   sweeping = true;
+  let total = 0;
   try {
-    const bucket = sb.storage.from("photos"), used = usedPhotos(), cutoff = Date.now() - 6 * 3600e3, orphans = [];
+    const bucket = sb.storage.from("photos"), used = usedPhotos(), cutoff = Date.now() - graceMs, orphans = [];
     const scan = async (dir) => {
       const { data, error } = await bucket.list(dir, { limit: 1000 });
       if (error) throw error;
       for (const f of data || []) {
         const p = dir ? `${dir}/${f.name}` : f.name;
         if (!f.id) { await scan(p); continue; }   // 資料夾
+        total++;
         const t = Date.parse(f.created_at || f.updated_at || "");
-        if (!used.has(p) && t && t < cutoff) orphans.push(p);
+        if (!used.has(p) && (!t || t < cutoff)) orphans.push(p);
       }
     };
     await scan("");
+    let removed = 0;
     for (let i = 0; i < orphans.length; i += 100) {
-      const { error } = await bucket.remove(orphans.slice(i, i + 100));
+      const { data, error } = await bucket.remove(orphans.slice(i, i + 100));
       if (error) throw error;
+      removed += (data || []).length;
     }
-  } catch (e) { console.error("清理圖片失敗", e); }
+    return { total, used: used.size, orphans: orphans.length, removed };
+  } catch (e) { console.error("清理圖片失敗", e); throw e; }
   finally { sweeping = false; }
 }
+const sweepQuiet = () => sweepPhotos().catch(() => {});
+$("#phClean").onclick = async () => {
+  const b = $("#phClean"), msg = $("#phMsg");
+  b.disabled = true; msg.textContent = "清理中…";
+  try {
+    const r = await sweepPhotos(10 * 60e3);   // 手動：只保留 10 分鐘內剛上傳的
+    if (!r) msg.textContent = "請先以管理員登入，並確認目前是線上資料。";
+    else if (!r.total) msg.textContent = "讀不到任何圖片檔案。若後台明明有圖片，請確認已執行 migrate-007-photo-cleanup.sql。";
+    else if (r.orphans && !r.removed) msg.textContent = `找到 ${r.orphans} 張未使用的圖片，但沒有刪除成功，請確認已執行 migrate-007。`;
+    else msg.textContent = `共 ${r.total} 張圖片，使用中 ${r.total - r.orphans} 張，已刪除 ${r.removed} 張。`;
+  } catch (e) { msg.textContent = "清理失敗：" + (e.message || e); }
+  b.disabled = false;
+};
 
 /* ---------- 地點下拉選單 ---------- */
 const NEW_PLACE = "__new_place__";
@@ -982,6 +1001,7 @@ function openPlayers() {
   if (!stats.length) return alert("目前沒有選手。");
   plNames = stats.map((p) => p.name);
   $("#plError").textContent = "";
+  $("#phMsg").textContent = "";
   $("#plGrid").innerHTML = `<thead><tr><th>目前姓名</th><th>新姓名</th><th>局數</th><th>生涯均分</th><th>生涯總分</th></tr></thead><tbody>` +
     stats.map((p, i) => `<tr><td>${esc(p.name)}</td>
       <td><input class="name" data-i="${i}" value="${esc(p.name)}"></td>

@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600;700&family=Noto+Sans+TC:wght@300;400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261204b">
+<link rel="stylesheet" href="style.css?v=20261204c">
 </head>
 <body>
 <header>
@@ -105,6 +105,9 @@
     <p class="hint">這裡的地點會出現在編輯視窗的下拉選單。改名會一起更新用到它的紀錄；刪除只會從選單移除，舊紀錄仍保留原本的地點名稱。</p>
     <div id="plcList" class="plc-list"></div>
     <button type="button" id="plcAdd">＋ 新增地點</button>
+    <h3 class="mg-title">圖片空間</h3>
+    <p class="hint">刪除後台 Storage 裡沒有任何紀錄在使用的圖片（例如網頁上已移除、換掉或測試上傳的圖片）。</p>
+    <div class="row"><button type="button" id="phClean">清理未使用的圖片</button><span id="phMsg" class="hint"></span></div>
     <p id="plError" class="error"></p>
     <div class="row end">
       <span class="grow"></span>
@@ -159,7 +162,7 @@
 
 <datalist id="playerList"></datalist>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=20261204b"></script>
-<script src="app.js?v=20261204b"></script>
+<script src="config.js?v=20261204c"></script>
+<script src="app.js?v=20261204c"></script>
 </body>
 </html>
