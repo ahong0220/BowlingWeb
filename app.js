@@ -411,7 +411,6 @@ function monthHtml(m, list, avgOf, olderMonths) {
   const bestAvg = rows[0]?.avg;
   const monthHigh = Math.max(...all);
   rows.forEach((r) => Object.assign(r, { cmp: diffHtml(r.name, r.avg, avgOf, olderMonths) }));
-  const allCmp = diffHtml("\u0000全體", sum(all) / all.length, avgOf, olderMonths);
   const improved = rows.filter((r) => r.cmp.diff > 0).sort((a, b) => b.cmp.diff - a.cmp.diff)[0];
   const badge = improved ? `<span class="badge">本月進步最多：${plink(improved.name)} ↑ ${fmt(improved.cmp.diff)}</span>` : "";
   const table = `<table>
@@ -419,7 +418,6 @@ function monthHtml(m, list, avgOf, olderMonths) {
     <tbody>${rows.map((r, i) => `<tr class="${i === 0 ? "top1" : ""}"><td>${medal(i)}</td><td style="text-align:left">${plink(r.name)}</td>
       <td class="bar ${r.avg === bestAvg ? "best" : "strong"}" style="--w:${barW(r.avg, bestAvg)}">${fmt(r.avg)}</td><td>${r.cmp.html}</td><td>${r.total}</td><td>${r.games.length}</td><td>${r.days}</td>
       <td class="${r.high === monthHigh ? "best" : ""}">${r.high}</td><td>${r.bestSeries}</td><td>${r.over200}</td><td>${r.over250}</td></tr>`).join("")}</tbody>
-    <tfoot><tr><td></td><td style="text-align:left">全體</td><td>${fmt(sum(all) / all.length)}</td><td>${allCmp.html}</td><td>${sum(all)}</td><td>${all.length}</td><td>${new Set(list.map(({ s }) => s.date)).size}</td><td>${monthHigh}</td><td></td><td>${all.filter((x) => x >= 200).length}</td><td>${all.filter((x) => x >= 250).length}</td></tr></tfoot>
   </table>`;
   return `<section class="month">
     <div class="month-head"><h2><span class="yr">${m.slice(0, 4)}</span>${+m.slice(5)} 月</h2>${badge}</div>
