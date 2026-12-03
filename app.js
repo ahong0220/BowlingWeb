@@ -374,7 +374,7 @@ function renderSummary() {
 
 const COLS = [
   ["name", "選手"], ["avg", "生涯均分"], ["count", "局數"],
-  ["total", "生涯總分"], ["high", "最高分"], ["bestSeries", "單日最高總分"], ["over200", "200+ 局數"], ["over250", "250+ 局數"],
+  ["high", "最高分"], ["bestSeries", "單日最高總分"], ["over200", "200+ 局數"], ["over250", "250+ 局數"],
 ];
 
 function renderRanking(stats) {
@@ -402,7 +402,7 @@ function renderRanking(stats) {
     stats.map((p, i) => `<tr class="${isTop(p) ? "top1" : ""}"><td>${numeric && sortDir < 0 ? medal(place(i) - 1) : `<span class="rk">${place(i)}</span>`}</td>
       <td style="text-align:left">${plink(p.name)}</td>
       <td class="bar ${sortKey === "avg" && isTop(p) ? "best" : "strong"}" style="--w:${barW(p.avg, bestAvg)}">${fmt(p.avg)}</td>
-      ${cell(p, "count", p.count)}${cell(p, "total", p.total)}
+      ${cell(p, "count", p.count)}
       ${cell(p, "high", p.high)}${cell(p, "bestSeries", p.bestSeries)}${cell(p, "over200", p.over200)}${cell(p, "over250", p.over250)}</tr>`).join("") + "</tbody>";
   t.querySelectorAll("th.sortable").forEach((th) => th.onclick = () => {
     const k = th.dataset.k;
@@ -1307,10 +1307,10 @@ function openPlayers() {
   plNames = stats.map((p) => p.name);
   $("#plError").textContent = "";
   $("#phMsg").textContent = "";
-  $("#plGrid").innerHTML = `<thead><tr><th>目前姓名</th><th>新姓名</th><th>局數</th><th>生涯均分</th><th>生涯總分</th></tr></thead><tbody>` +
+  $("#plGrid").innerHTML = `<thead><tr><th>目前姓名</th><th>新姓名</th><th>局數</th><th>生涯均分</th></tr></thead><tbody>` +
     stats.map((p, i) => `<tr><td>${esc(p.name)}</td>
       <td><input class="name" data-i="${i}" value="${esc(p.name)}"></td>
-      <td>${p.count}</td><td>${fmt(p.avg)}</td><td>${p.total}</td></tr>`).join("") + "</tbody>";
+      <td>${p.count}</td><td>${fmt(p.avg)}</td></tr>`).join("") + "</tbody>";
   plcRows = knownPlaces().map((name) => ({ orig: name, val: name, del: false }));
   drawPlaces();
   $("#players").showModal();
