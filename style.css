@@ -182,6 +182,28 @@ details.session > summary.session-head {
 }
 details.session > summary.session-head:hover { background: var(--glass-2); }
 details.session[open] > summary.session-head { margin-bottom: 6px; }
+/* 日期列：每一欄固定寬度，上下對齊 */
+details.session > summary.session-head {
+  display: grid; align-items: center; column-gap: 12px; flex-wrap: nowrap;
+  grid-template-columns: 14px 7.2em 4em minmax(0, 1fr) 3.6em 3.2em auto;
+}
+.session-head h3 { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.session-head .sh-tag { display: flex; }
+.session-head .d-short { display: none; }
+.session-head .sh-place { color: var(--muted); font-size: .88rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session-head .sh-num { color: var(--muted); font: 400 .88rem var(--num); font-variant-numeric: tabular-nums; text-align: right; white-space: nowrap; }
+.session-head .sh-edit { display: flex; justify-content: flex-end; }
+.session-head .sh-edit button { margin-left: 0; }
+.session-note { color: var(--muted); font-size: .8rem; margin: 0 0 10px 6px; }
+@media (max-width: 600px) {
+  details.session > summary.session-head { column-gap: 8px; grid-template-columns: 10px 3em 3.4em minmax(0, 1fr) 2.6em 2.6em auto; }
+  .session-head .d-full { display: none; }
+  .session-head .d-short { display: inline; }
+  .session-head h3 { font-size: 1rem; }
+  .session-head .sh-place, .session-head .sh-num { font-size: .8rem; }
+  .session-head .mode-tag { padding: 2px 7px; font-size: .7rem; }
+  .session-head .sh-edit button { padding: 4px 10px; font-size: .78rem; }
+}
 details.session[open] { padding-bottom: 22px; }
 .session-head .chev {
   width: 8px; height: 8px; flex: none; margin: 0 4px 0 2px;

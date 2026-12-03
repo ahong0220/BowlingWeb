@@ -505,8 +505,8 @@ function sessionHtml(s, idx) {
   const foot = `<tfoot><tr>${league ? "<td></td>" : ""}<td>各局均分</td>${league ? "<td></td>" : ""}${gameAvgs}<td>${sum(dayAll)}</td><td>${fmt(sum(dayAll) / dayAll.length)}</td>${league ? "<td></td>" : ""}</tr></tfoot>`;
   const key = `${s.date}|${s.mode}`;
   return `<details class="session" data-day="${esc(key)}" ${openDays.has(key) ? "open" : ""}>
-    <summary class="session-head"><span class="chev" aria-hidden="true"></span><h3>${esc(s.date)}</h3>${modeTag(s.mode)}<span class="meta">${esc(s.note)}${s.note ? "・" : ""}${rows.length} 人・${Math.max(0, ...rows.map((r) => valid(r.a).length))} 局${league ? '・<span title="同分時依序比較最高一局、第二高一局……（皆含加分）">依加分後總分排名，同分比最高局</span>' : ""}</span>
-    <button type="button" class="edit-only" data-edit="${idx}">編輯</button></summary>
+    <summary class="session-head"><span class="chev" aria-hidden="true"></span><h3><span class="d-full">${esc(s.date)}</span><span class="d-short">${esc(s.date.slice(5).split("-").map(Number).join("/"))}</span></h3><span class="sh-tag">${modeTag(s.mode)}</span><span class="sh-place">${esc(s.note) || '<span class="muted">—</span>'}</span><span class="sh-num">${rows.length} 人</span><span class="sh-num">${Math.max(0, ...rows.map((r) => valid(r.a).length))} 局</span><span class="sh-edit"><button type="button" class="edit-only" data-edit="${idx}">編輯</button></span></summary>
+    ${league ? '<p class="session-note" title="同分時依序比較最高一局、第二高一局……（皆含加分）">依加分後總分排名，同分比最高局</p>' : ""}
     <div class="table-wrap"><table class="${league ? "league-table" : ""}"><thead>${head}</thead><tbody>${body}</tbody>${foot}</table></div></details>`;
 }
 
