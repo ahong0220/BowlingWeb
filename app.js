@@ -43,21 +43,57 @@ async function load() {
     const { data: { session } } = await sb.auth.getSession();
     await setUser(session?.user ?? null);
     await fetchRemote();
-    // 即時更新：別人改了資料，這裡自動重新載入
-    sb.channel("sessions-changes")
-      .on("postgres_changes", { event: "*", schema: "public", table: "sessions" }, () => fetchRemote())
-      .on("postgres_changes", { event: "*", schema: "public", table: "places" }, () => fetchRemote())
-      .subscribe((status) => { $("#liveDot").hidden = status !== "SUBSCRIBED"; });
+    startLive();
   } else {
     await loadBackup();
   }
   routeHash();
 }
 
+/* ---------- 即時更新 ----------
+   手機切到背景、螢幕關閉或網路切換時，即時連線常會默默斷掉，
+   所以除了 Realtime 之外，回到頁面／恢復網路時都重新讀取，並在連線中斷時自動重連。 */
+let liveCh = null, liveRetry = null, refreshTimer = null;
+function scheduleRefresh(delay = 300) {   // 合併短時間內的多次通知，只讀一次
+  clearTimeout(refreshTimer);
+  refreshTimer = setTimeout(() => fetchRemote(), delay);
+}
+function startLive() {
+  clearTimeout(liveRetry);
+  if (liveCh) { sb.removeChannel(liveCh); liveCh = null; }
+  const ch = sb.channel("sessions-changes-" + Date.now().toString(36));
+  liveCh = ch;
+  ch.on("postgres_changes", { event: "*", schema: "public", table: "sessions" }, () => scheduleRefresh())
+    .on("postgres_changes", { event: "*", schema: "public", table: "places" }, () => scheduleRefresh())
+    .subscribe((status) => {
+      if (ch !== liveCh) return;
+      $("#liveDot").hidden = status !== "SUBSCRIBED";
+      if (status === "SUBSCRIBED") scheduleRefresh(0);   // 重新連上時補抓斷線期間的變更
+      else if (status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED") {
+        liveRetry = setTimeout(startLive, 5000);
+      }
+    });
+}
+function resumeLive() {
+  if (!sb || document.hidden) return;
+  scheduleRefresh(0);
+  if (!liveCh || liveCh.state !== "joined") startLive();
+}
+document.addEventListener("visibilitychange", resumeLive);
+window.addEventListener("focus", resumeLive);
+window.addEventListener("online", resumeLive);
+window.addEventListener("pageshow", (e) => { if (e.persisted) resumeLive(); });
+// 保險：頁面開著時每 60 秒檢查一次
+setInterval(() => { if (sb && !document.hidden) fetchRemote(); }, 60000);
+
+let fetchSeq = 0;
 async function fetchRemote() {
+  const seq = ++fetchSeq;
   const { data: rows, error } = await sb.from("sessions").select("*").order("date", { ascending: false });
+  if (seq !== fetchSeq) return;   // 已有較新的讀取，丟掉舊結果避免畫面被蓋回舊資料
   if (error) {
     console.error(error);
+    if (online) return;   // 已有線上資料時，偶發的讀取失敗就保留目前畫面
     await loadBackup();
     notice("暫時讀不到線上資料庫，目前顯示的是備份資料（data.json）。");
     return;
@@ -65,6 +101,7 @@ async function fetchRemote() {
   online = true;
   allSessions = normalize({ sessions: rows }).sessions;
   const pl = await sb.from("places").select("name,created_at");
+  if (seq !== fetchSeq) return;
   placeList = pl.error ? null : pl.data;
   notice("");
   render();
@@ -660,7 +697,15 @@ function openEditor(idx = -1) {
   }
   drawGrid();
   syncBonusCol();
+  // 對話框打開時會自動聚焦第一個欄位（日期），手機上會直接跳出日期選擇器；
+  // 編輯既有紀錄時先暫時停用日期欄，避免自動跳出。
+  const dateEl = $("#edDate");
+  if (idx >= 0) dateEl.disabled = true;
   $("#editor").showModal();
+  if (idx >= 0) {
+    dateEl.disabled = false;
+    if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+  }
 }
 
 function setEdMode(m) { document.querySelectorAll('input[name="edMode"]').forEach((r) => r.checked = r.value === m); }

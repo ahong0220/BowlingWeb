@@ -272,6 +272,9 @@ body.busy dialog button { pointer-events: none; opacity: .6; }
   .cards, #pBody .cards { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .card:nth-child(odd) { border-left: 0; padding-left: 0; }
   .card:nth-child(n+3) { border-top: 1px solid var(--line); }
+  /* 選手個人頁：左欄每一列都靠齊，右欄統一內距 */
+  #pBody .card:nth-child(odd) { padding-left: 0; }
+  #pBody .card:nth-child(even) { padding-left: 18px; }
 }
 @media (max-width: 600px) {
   .card { padding: 18px 14px 20px; }
