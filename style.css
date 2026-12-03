@@ -300,7 +300,7 @@ input:focus { outline: 2px solid var(--volt); outline-offset: -1px; }
 .player-top h2 { margin: 0; font-size: clamp(1.8rem, 4vw, 2.6rem); font-weight: 600; letter-spacing: -.02em; }
 #pBody { padding: 8px 28px 28px; }
 #pBody h3 { font-size: 1.05rem; font-weight: 600; margin: 36px 0 14px; }
-#pBody .cards { grid-template-columns: repeat(6, minmax(0, 1fr)); margin-top: 8px; }
+#pBody .cards { grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 8px; }
 #pBody .card { padding: 20px 18px 22px; }
 #pBody .card:first-child { padding-left: 0; }
 #pBody .card .value { font-size: clamp(2rem, 3.6vw, 2.8rem); margin: 10px 0 6px; }
@@ -315,8 +315,11 @@ body.busy dialog button { pointer-events: none; opacity: .6; }
   .card:nth-child(odd) { border-left: 0; padding-left: 0; }
   .card:nth-child(n+3) { border-top: 1px solid var(--line); }
   /* 選手個人頁：左欄每一列都靠齊，右欄統一內距 */
-  #pBody .card:nth-child(odd) { padding-left: 0; }
-  #pBody .card:nth-child(even) { padding-left: 18px; }
+  /* 選手個人頁：生涯均分占整列，其餘兩兩一列 */
+  #pBody .card:first-child { grid-column: 1 / -1; }
+  #pBody .card:nth-child(even) { padding-left: 0; border-left: 0; }
+  #pBody .card:nth-child(odd):not(:first-child) { padding-left: 18px; border-left: 1px solid var(--line); }
+  #pBody .card:nth-child(n+2) { border-top: 1px solid var(--line); }
 }
 @media (max-width: 600px) {
   .card { padding: 18px 14px 20px; }

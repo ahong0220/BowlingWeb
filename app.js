@@ -555,9 +555,8 @@ function openPlayer(name) {
   const bestMonth = Math.max(...mlist.map((x) => x.avg));
 
   const cards = [
-    ["生涯均分", fmt(p.avg), `排名 ${rank} / ${stats.length}`],
-    ["生涯總分", p.total, `${p.count} 局・${p.days} 天`],
-    ["最高局", p.high, highDate],
+    ["生涯均分", fmt(p.avg), `排名 ${rank} / ${stats.length}・${p.count} 局・${p.days} 天`],
+    ["最高分", p.high, highDate],
     ["單日最高總分", p.bestSeries, seriesDate],
     ["200+ 局數", p.over200, p.count ? `占 ${fmt((p.over200 / p.count) * 100)}%` : ""],
     ["250+ 局數", p.over250, p.count ? `占 ${fmt((p.over250 / p.count) * 100)}%` : ""],
@@ -567,7 +566,7 @@ function openPlayer(name) {
     const r = Math.round(d * 10) / 10;
     return `<td><span class="${r > 0 ? "up" : r < 0 ? "down" : "muted"}">${r > 0 ? "↑" : r < 0 ? "↓" : "＝"} ${fmt(Math.abs(r))}</span></td>`;
   };
-  const monthTable = `<table><thead><tr><th>月份</th><th>月均分</th><th>較上月</th><th>月總分</th><th>局數</th><th>出席日數</th><th>最高局</th></tr></thead><tbody>` +
+  const monthTable = `<table><thead><tr><th>月份</th><th>月均分</th><th>較上月</th><th>月總分</th><th>局數</th><th>出席日數</th><th>最高分</th></tr></thead><tbody>` +
     mlist.map((x) => `<tr><td>${monthLabel(x.m)}</td><td class="${x.avg === bestMonth ? "best" : "strong"}">${fmt(x.avg)}</td>${diffCell(x.diff)}<td>${x.total}</td><td>${x.games.length}</td><td>${x.days}</td><td>${x.high}</td></tr>`).join("") + `</tbody></table>`;
   const nGames = Math.max(...days.map((d) => d.a.length));
   const bestDay = Math.max(...days.map((d) => d.avg));
@@ -583,7 +582,7 @@ function openPlayer(name) {
     <div class="cards">${cards.map(([l, v, sub]) => `<div class="card"><div class="label">${l}</div><div class="value">${v}</div><div class="sub">${esc(sub)}</div></div>`).join("")}</div>
     <h3>每月均分</h3><div class="table-wrap">${monthTable}</div>
     <h3>每次打球紀錄</h3>
-    <p class="color-key"><span class="day-high">■</span> 個人最高局　<span class="game-high">■</span> 200 分以上</p>
+    <p class="color-key"><span class="day-high">■</span> 個人最高分　<span class="game-high">■</span> 200 分以上</p>
     <div class="table-wrap">${dayTable}</div>`;
   if (!$("#player").open) $("#player").showModal();
   $("#player").scrollTop = 0;
