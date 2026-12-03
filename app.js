@@ -602,7 +602,7 @@ function openEditor(idx = -1) {
     edGames = Math.max(1, edVideos.length, edImages.length, ...edRows.map((r) => r.scores.length));
     $("#edDelete").hidden = false;
   } else {
-    $("#editorTitle").textContent = "新增一日紀錄";
+    $("#editorTitle").textContent = "新增紀錄";
     $("#edDate").value = new Date().toLocaleDateString("sv-SE");
     setEdMode(viewMode === "personal" ? "personal" : "league");
     fillPlaces(allSessions[0]?.note || "");
@@ -628,22 +628,54 @@ function syncBonusCol() {
 }
 document.querySelectorAll('input[name="edMode"]').forEach((r) => r.onchange = syncBonusCol);
 
+/* 選手下拉選單：列出已建立的選手（最近出席的排前面），可選「＋ 新增選手」輸入新名字 */
+const NEW_PLAYER = "__new_player__";
+function knownPlayers() {
+  const seen = new Set();
+  for (const s of allSessions) for (const n of Object.keys(s.scores)) seen.add(n);
+  return [...seen];
+}
+function playerPicker(r, ri) {
+  const list = knownPlayers();
+  const isNew = r.isNew || (r.name && !list.includes(r.name));
+  const taken = new Set(edRows.filter((x, i) => i !== ri).map((x) => x.name.trim()));
+  const opts = list.map((n) => `<option value="${esc(n)}" ${!isNew && n === r.name ? "selected" : ""}>${esc(n)}${taken.has(n) ? "（已在名單）" : ""}</option>`).join("");
+  return `<div class="name-pick">
+    <select class="name-sel" data-r="${ri}">
+      <option value="" ${!r.name && !isNew ? "selected" : ""} disabled>選擇選手…</option>${opts}
+      <option value="${NEW_PLAYER}" ${isNew ? "selected" : ""}>＋ 新增選手…</option>
+    </select>
+    <input class="name" data-r="${ri}" value="${esc(isNew ? r.name : "")}" placeholder="輸入新選手姓名" enterkeyhint="next" ${isNew ? "" : "hidden"}>
+  </div>`;
+}
+
 function drawGrid() {
   const t = $("#edGrid");
   t.innerHTML = `<thead><tr><th>選手</th><th class="bonus-col" title="週賽每一局都會加上這個分數">加分</th>${Array.from({ length: edGames }, (_, i) => `<th>第 ${i + 1} 局</th>`).join("")}<th>均分</th><th></th></tr></thead><tbody>` +
     edRows.map((r, ri) => `<tr>
-      <td class="nm"><input class="name" list="playerList" data-r="${ri}" value="${esc(r.name)}" placeholder="姓名" enterkeyhint="next"></td>
+      <td class="nm">${playerPicker(r, ri)}</td>
       <td class="bonus-col" data-l="加分"><input class="bonus-in" inputmode="numeric" data-r="${ri}" value="${esc(r.bonus ?? "")}" placeholder="0" enterkeyhint="next"></td>
       ${Array.from({ length: edGames }, (_, gi) => `<td class="sc" data-l="第 ${gi + 1} 局"><input class="score" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next" data-r="${ri}" data-g="${gi}" value="${esc(r.scores[gi] ?? "")}"></td>`).join("")}
       <td class="avg" data-r="${ri}" data-l="均分"></td>
       <td class="rmc"><button type="button" class="rm" data-rm="${ri}" title="移除">✕</button></td></tr>`).join("") + "</tbody>";
+  // 選好選手後，若加分是空的，自動帶入他上次週賽的加分
+  const fillBonus = (ri) => {
+    const r = edRows[ri], b = lastBonus(r.name.trim());
+    if (!r.bonus && b !== "") { r.bonus = String(b); t.querySelector(`input.bonus-in[data-r="${ri}"]`).value = r.bonus; updateRowAvg(ri); }
+  };
+  t.querySelectorAll("select.name-sel").forEach((sel) => sel.onchange = () => {
+    const ri = +sel.dataset.r, r = edRows[ri], inp = t.querySelector(`input.name[data-r="${ri}"]`);
+    if (sel.value === NEW_PLAYER) {
+      r.isNew = true; r.name = ""; inp.value = ""; inp.hidden = false; inp.focus();
+    } else {
+      r.isNew = false; r.name = sel.value; inp.hidden = true;
+      fillBonus(ri);
+      if (sel.value) t.querySelector(`input.score[data-r="${ri}"]`)?.focus();
+    }
+  });
   t.querySelectorAll("input.name").forEach((i) => {
     i.oninput = () => edRows[i.dataset.r].name = i.value;
-    // 輸入選手名後，若加分是空的，自動帶入他上次週賽的加分
-    i.onchange = () => {
-      const r = edRows[i.dataset.r], b = lastBonus(i.value.trim());
-      if (!r.bonus && b !== "") { r.bonus = String(b); t.querySelector(`input.bonus-in[data-r="${i.dataset.r}"]`).value = r.bonus; updateRowAvg(+i.dataset.r); }
-    };
+    i.onchange = () => fillBonus(+i.dataset.r);
   });
   t.querySelectorAll("input.bonus-in").forEach((i) => i.oninput = () => {
     edRows[i.dataset.r].bonus = i.value.trim();
@@ -726,7 +758,7 @@ function updateRowAvg(ri) {
   $(`#edGrid td.avg[data-r="${ri}"]`).textContent = avg == null ? "—" : getEdMode() === "league" && b > 0 ? `${fmt(avg)} → ${fmt(avg + b)}` : fmt(avg);
 }
 
-$("#edAddPlayer").onclick = () => { edRows.push({ name: "", bonus: "", scores: [] }); drawGrid(); $(`#edGrid input.name[data-r="${edRows.length - 1}"]`).focus(); };
+$("#edAddPlayer").onclick = () => { edRows.push({ name: "", bonus: "", scores: [] }); drawGrid(); $(`#edGrid select.name-sel[data-r="${edRows.length - 1}"]`).focus(); };
 $("#edAddGame").onclick = () => { edGames++; drawGrid(); };
 $("#edRemoveGame").onclick = () => {
   if (edGames <= 1) return;

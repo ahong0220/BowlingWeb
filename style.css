@@ -414,3 +414,11 @@ select option { background: #1c1c1e; color: var(--text); }
     padding: 14px 22px; font-size: 1rem; box-shadow: 0 10px 30px rgba(0,0,0,.5);
   }
 }
+
+/* 選手下拉選單 */
+.name-pick { display: flex; flex-direction: column; gap: 6px; }
+.grid select.name-sel { width: 150px; }
+.grid .name-pick input.name { width: 150px; }
+@media (max-width: 600px) {
+  .grid select.name-sel, .grid .name-pick input.name { width: 100%; min-height: 46px; font-weight: 500; }
+}

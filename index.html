@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600;700&family=Noto+Sans+TC:wght@300;400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261203j">
+<link rel="stylesheet" href="style.css?v=20261203k">
 </head>
 <body>
 <header>
@@ -33,7 +33,7 @@
     <button id="btnLogout" class="ghost" hidden>登出</button>
   </div>
   <div class="toolbar edit-only">
-    <button id="btnNew" class="primary">＋ 新增一日紀錄</button>
+    <button id="btnNew" class="primary">＋ 新增紀錄</button>
     <button id="btnPlayers">選手／地點管理</button>
     <button id="btnExport" title="下載目前所有資料作為備份">匯出備份</button>
     <label class="btn" title="上傳 JSON，同日期的紀錄會被覆蓋">匯入 JSON<input type="file" id="fileImport" accept=".json,application/json" hidden></label>
@@ -55,7 +55,7 @@
 
 <dialog id="editor">
   <form method="dialog" id="editorForm">
-    <h2 id="editorTitle">新增一日紀錄</h2>
+    <h2 id="editorTitle">新增紀錄</h2>
     <div class="row">
       <label>日期 <input type="date" id="edDate" required></label>
       <fieldset class="mode-pick">
@@ -141,7 +141,7 @@
 
 <datalist id="playerList"></datalist>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=20261203j"></script>
-<script src="app.js?v=20261203j"></script>
+<script src="config.js?v=20261203k"></script>
+<script src="app.js?v=20261203k"></script>
 </body>
 </html>
