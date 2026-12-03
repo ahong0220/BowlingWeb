@@ -48,6 +48,13 @@ async function load() {
     await loadBackup();
   }
   routeHash();
+  hideLoader();
+}
+function hideLoader() {
+  const el = $("#pageLoader");
+  if (!el || el.classList.contains("done")) return;
+  el.classList.add("done");
+  setTimeout(() => el.remove(), 400);
 }
 
 /* ---------- 即時更新 ----------
@@ -1502,4 +1509,4 @@ $("#fileImport").onchange = async (e) => {
   if (!confirm(`將匯入 ${incoming.sessions.length} 天的紀錄${overlap ? `，其中 ${overlap} 天會覆蓋現有資料` : ""}。確定嗎？`)) return;
   await persist(incoming.sessions);
 };
-load();
+load().catch((e) => { console.error(e); hideLoader(); });

@@ -663,3 +663,29 @@ button:disabled { opacity: .28; cursor: default; pointer-events: none; }
   .rate .value { font-size: 1.6rem; margin: 6px 0 2px; }
   .rate .sub { font-size: .7rem; }
 }
+
+/* ---------- 載入動畫 ---------- */
+.page-loader {
+  position: fixed; inset: 0; z-index: 9999;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px;
+  background: var(--bg); color: var(--muted); font-size: .9rem; letter-spacing: .08em;
+  transition: opacity .35s ease;
+}
+.page-loader.done { opacity: 0; pointer-events: none; }
+.page-loader p { margin: 0; }
+.spinner {
+  width: 44px; height: 44px; border-radius: 50%;
+  border: 3px solid var(--line-2); border-top-color: var(--volt);
+  animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ---------- 選手頁淡入 ---------- */
+dialog.player-dialog[open] { animation: dlgFadeIn .28s ease-out; }
+dialog.player-dialog[open]::backdrop { animation: backdropFadeIn .28s ease-out; }
+@keyframes dlgFadeIn { from { opacity: 0; transform: translateY(12px) scale(.985); } to { opacity: 1; transform: none; } }
+@keyframes backdropFadeIn { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  dialog.player-dialog[open], dialog.player-dialog[open]::backdrop { animation: none; }
+  .spinner { animation-duration: 2s; }
+}
