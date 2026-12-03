@@ -600,7 +600,7 @@ button:disabled { opacity: .28; cursor: default; pointer-events: none; }
 .fr-pad .k-sl { color: var(--orange); border-color: rgba(255,159,10,.45); }
 .fr-pad .k-sp { color: var(--red); border-color: rgba(255,69,58,.4); }
 .fr-pad .k-sp.on { background: rgba(255,69,58,.18); }
-.fr-pad [data-k="0"] { grid-column: span 2; font: 500 1rem var(--zh); }
+.fr-pad [data-k="0"] { grid-column: span 2; }
 .fr-pad .k-back { grid-column: span 2; }
 .fr-hint { margin-top: 10px; }
 
