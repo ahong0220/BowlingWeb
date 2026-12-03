@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600;700&family=Noto+Sans+TC:wght@300;400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261203l">
+<link rel="stylesheet" href="style.css?v=20261203m">
 </head>
 <body>
 <header>
@@ -30,6 +30,7 @@
     <span class="grow"></span>
     <span id="whoami" class="muted"></span>
     <button id="btnLogin" class="ghost" hidden>管理員登入</button>
+    <button id="btnPass" class="ghost" hidden>修改密碼</button>
     <button id="btnLogout" class="ghost" hidden>登出</button>
   </div>
   <div class="toolbar edit-only">
@@ -57,7 +58,10 @@
   <form method="dialog" id="editorForm">
     <h2 id="editorTitle">新增紀錄</h2>
     <div class="row">
-      <label>日期 <input type="date" id="edDate" required></label>
+      <div class="date-field">
+        <label for="edDate">日期</label>
+        <div class="date-pick"><span id="edDateText"></span><input type="date" id="edDate" required aria-label="日期"></div>
+      </div>
       <fieldset class="mode-pick">
         <legend>類型</legend>
         <label><input type="radio" name="edMode" value="league"> 週賽</label>
@@ -139,9 +143,24 @@
   <img id="imgShow" alt="">
 </dialog>
 
+<dialog id="passDlg" class="small-dialog">
+  <form method="dialog" id="passForm">
+    <h2>修改密碼</h2>
+    <p class="hint">設定新的登入密碼，至少 8 個字元。改好後下次登入請用新密碼。</p>
+    <label>新密碼 <input type="password" id="pwNew" autocomplete="new-password" minlength="8" required></label>
+    <label style="margin-top:10px">再輸入一次 <input type="password" id="pwNew2" autocomplete="new-password" minlength="8" required></label>
+    <p id="pwError" class="error"></p>
+    <div class="row end">
+      <span class="grow"></span>
+      <button type="button" id="pwCancel">取消</button>
+      <button type="submit" class="primary" id="pwSubmit">更新密碼</button>
+    </div>
+  </form>
+</dialog>
+
 <datalist id="playerList"></datalist>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=20261203l"></script>
-<script src="app.js?v=20261203l"></script>
+<script src="config.js?v=20261203m"></script>
+<script src="app.js?v=20261203m"></script>
 </body>
 </html>

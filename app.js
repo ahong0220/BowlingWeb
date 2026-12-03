@@ -135,6 +135,7 @@ async function setUser(u) {
   document.body.classList.toggle("view-mode", !isEditor);
   $("#btnLogin").hidden = !sb || !!u;
   $("#btnLogout").hidden = !u;
+  $("#btnPass").hidden = !u;
   $("#whoami").textContent = u ? (isEditor ? u.email : `${u.email}（不是編輯者）`) : "";
 }
 
@@ -152,6 +153,28 @@ if (sb) {
     $("#login").close();
   };
   $("#btnLogout").onclick = () => sb.auth.signOut();
+  // 修改密碼
+  $("#btnPass").onclick = () => { $("#passForm").reset(); $("#pwError").textContent = ""; $("#passDlg").showModal(); $("#pwNew").focus(); };
+  $("#pwCancel").onclick = () => $("#passDlg").close();
+  $("#passForm").onsubmit = async (e) => {
+    e.preventDefault();
+    const p1 = $("#pwNew").value, p2 = $("#pwNew2").value;
+    if (p1.length < 8) return ($("#pwError").textContent = "密碼至少要 8 個字元。");
+    if (p1 !== p2) return ($("#pwError").textContent = "兩次輸入的密碼不一樣。");
+    $("#pwSubmit").disabled = true;
+    const { error } = await sb.auth.updateUser({ password: p1 });
+    $("#pwSubmit").disabled = false;
+    if (error) {
+      const m = error.message || String(error);
+      $("#pwError").textContent = /same|different/i.test(m) ? "新密碼不能和舊密碼相同。"
+        : /weak|short|characters/i.test(m) ? `密碼強度不足：${m}`
+        : /reauthenticat|recent/i.test(m) ? "為了安全，請先登出再重新登入，然後馬上修改密碼。"
+        : `修改失敗：${m}`;
+      return;
+    }
+    $("#passDlg").close();
+    alert("密碼已更新，下次登入請使用新密碼。");
+  };
 }
 
 /* ---------- 模式切換 ---------- */
@@ -584,6 +607,15 @@ function syncPlace() {
 $("#edPlace").onchange = syncPlace;
 const getPlace = () => ($("#edPlace").value === NEW_PLACE ? $("#edNote").value.trim() : $("#edPlace").value);
 
+/* ---------- 日期欄：顯示成 2026/12/3，點一下開啟系統的日期選擇器 ---------- */
+function syncDateText() {
+  const v = $("#edDate").value;
+  $("#edDateText").textContent = v ? v.split("-").map(Number).join("/") : "選擇日期";
+}
+$("#edDate").addEventListener("input", syncDateText);
+$("#edDate").addEventListener("change", syncDateText);
+$("#edDate").addEventListener("click", () => { try { $("#edDate").showPicker?.(); } catch (e) { /* 部分瀏覽器不支援 */ } });
+
 /* ---------- 編輯器 ---------- */
 let edRows = [], edGames = 3, edVideos = [], edImages = [];
 
@@ -594,6 +626,7 @@ function openEditor(idx = -1) {
     const s = data.sessions[idx];
     $("#editorTitle").textContent = `編輯 ${s.date}`;
     $("#edDate").value = s.date;
+    syncDateText();
     setEdMode(s.mode);
     fillPlaces(s.note);
     edRows = Object.entries(s.scores).map(([name, a]) => ({ name, bonus: s.bonus[name] ? String(s.bonus[name]) : "", scores: a.map((v) => (v == null ? "" : String(v))) }));
@@ -604,6 +637,7 @@ function openEditor(idx = -1) {
   } else {
     $("#editorTitle").textContent = "新增紀錄";
     $("#edDate").value = new Date().toLocaleDateString("sv-SE");
+    syncDateText();
     setEdMode(viewMode === "personal" ? "personal" : "league");
     fillPlaces(allSessions[0]?.note || "");
     // 預設帶入上一次出席的選手
