@@ -379,7 +379,7 @@ function renderSummary() {
   }));
   games.forEach((g, n) => lm.push({ v: sum(g) / g.length, n, g: g.length, days: mdays.get(n) }));
   focusLists = [
-    { title: "本月最高分數", head: ["分數", "日期", "局次"], list: lg,
+    { title: "本月最高分", head: ["分數", "日期", "局次"], list: lg,
       row: (x) => [frBtn(x.s, x.n, x.gi, x.v), dateTxt(x.s), `第 ${x.gi + 1} 局`] },
     { title: "單日最高總分", head: ["總分", "局數", "日期"], list: ls,
       row: (x) => [x.v, x.g, dateTxt(x.s)] },
@@ -394,7 +394,7 @@ function renderSummary() {
   // 分數後方的小字：局數（同分但局數不同時一起列出）
   const gamesOf = (list) => `<small class="unit">${[...new Set(list.map((x) => x.g))].join("／")} 局</small>`;
   const cards = [
-    ["本月最高分數", high[0].v, who(high), ""],
+    ["本月最高分", high[0].v, who(high), ""],
     ["單日最高總分", `${series[0].v}${gamesOf(series)}`, who(series), ""],
     ["單日最高均分", `${fmt(dayAvg[0].v)}${gamesOf(dayAvg)}`, who(dayAvg), ""],
     ["本月最高均分", `${fmt(avgKing[0].v)}${gamesOf(avgKing)}`, whoMonth(avgKing), ""],
@@ -513,7 +513,7 @@ function renderMonths() {
     if (!groups.has(m)) groups.set(m, []);
     groups.get(m).push({ s, idx });
   });
-  // 各月每位選手的均分，供「較上月」比較
+  // 各月每位選手的均分，供「較前次」比較
   const keys = [...groups.keys()];  // 新到舊
   newestMonth = keys[0] || "";
   const avgOf = new Map(keys.map((m) => [m, monthPlayerAvgs(groups.get(m))]));
@@ -582,7 +582,7 @@ function monthHtml(m, list, avgOf, olderMonths) {
   const improved = rows.filter((r) => r.cmp.diff > 0).sort((a, b) => b.cmp.diff - a.cmp.diff)[0];
   const badge = improved ? `<span class="badge">本月進步最多：${plink(improved.name)} ↑ ${fmt(improved.cmp.diff)}</span>` : "";
   const table = `<table>
-    <thead><tr><th>#</th><th>選手</th><th>${+m.slice(5)} 月均分</th><th>較上月</th><th>局數</th><th>${+m.slice(5)} 月總分</th><th>本月最高總分</th><th>本月最高分</th><th>全倒率</th><th>補中率</th><th>開花率</th><th>200+ 局數</th><th>250+ 局數</th></tr></thead>
+    <thead><tr><th>#</th><th>選手</th><th>月均分</th><th>較前次</th><th>局數</th><th>月總分</th><th>單日最高總分</th><th>最高分</th><th>全倒率</th><th>補中率</th><th>開花率</th><th>200+ 局數</th><th>250+ 局數</th></tr></thead>
     <tbody>${rows.map((r, i) => `<tr class="${i === 0 ? "top1" : ""}"><td>${medal(i)}</td><td style="text-align:left">${plink(r.name)}</td>
       <td class="bar ${r.avg === bestAvg ? "best" : "strong"}" style="--w:${barW(r.avg, bestAvg)}">${fmt(r.avg)}</td><td>${r.cmp.html}</td><td>${r.games.length}</td>
       <td>${r.total}</td><td>${r.bestSeries}</td><td class="${r.high === monthHigh ? "best" : ""}">${r.high}</td>${rateTd(r, "strikeRate")}${rateTd(r, "spareRate")}${rateTd(r, "splitRate")}<td>${r.over200}</td><td>${r.over250}</td></tr>`).join("")}</tbody>
@@ -718,7 +718,7 @@ function openPlayer(name) {
     const r = Math.round(d * 10) / 10;
     return `<td><span class="${r > 0 ? "up" : r < 0 ? "down" : "muted"}">${r > 0 ? "↑" : r < 0 ? "↓" : "＝"} ${fmt(Math.abs(r))}</span></td>`;
   };
-  const monthTable = `<table><thead><tr><th>月份</th><th>月均分</th><th>較上月</th><th>月總分</th><th>局數</th><th>出席日數</th><th>最高分</th></tr></thead><tbody>` +
+  const monthTable = `<table><thead><tr><th>月份</th><th>月均分</th><th>較前次</th><th>月總分</th><th>局數</th><th>出席日數</th><th>最高分</th></tr></thead><tbody>` +
     mlist.map((x) => `<tr><td>${monthLabel(x.m)}</td><td class="${x.avg === bestMonth ? "best" : "strong"}">${fmt(x.avg)}</td>${diffCell(x.diff)}<td>${x.total}</td><td>${x.games.length}</td><td>${x.days}</td><td>${x.high}</td></tr>`).join("") + `</tbody></table>`;
   const nGames = Math.max(...days.map((d) => d.a.length));
   const bestDay = Math.max(...days.map((d) => d.avg));
