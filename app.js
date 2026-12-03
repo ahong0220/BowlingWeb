@@ -306,7 +306,7 @@ function renderSummary() {
 }
 
 const COLS = [
-  ["name", "選手"], ["avg", "生涯均分"], ["count", "局數"], ["days", "出席日數"],
+  ["name", "選手"], ["avg", "生涯均分"], ["count", "局數"],
   ["total", "生涯總分"], ["high", "最高局"], ["bestSeries", "單日最高總分"], ["over200", "200+ 局數"], ["over250", "250+ 局數"],
 ];
 
@@ -317,15 +317,26 @@ function renderRanking(stats) {
     const x = a[sortKey], y = b[sortKey];
     return (typeof x === "string" ? x.localeCompare(y, "zh-Hant") : x - y) * sortDir;
   });
-  const best = Math.max(...stats.map((p) => p.avg));
-  const byAvg = sortKey === "avg" && sortDir < 0;
+  const bestAvg = Math.max(...stats.map((p) => p.avg));
+  // 目前排序的欄位：最高的人（同分都算）用亮色標示
+  const numeric = sortKey !== "name";
+  const top = numeric ? Math.max(...stats.map((p) => p[sortKey])) : null;
+  const isTop = (p) => numeric && p[sortKey] === top;
+  // 名次：由高到低排序時同分同名次
+  const place = (i) => {
+    if (!numeric) return i + 1;
+    let j = i;
+    while (j > 0 && stats[j - 1][sortKey] === stats[i][sortKey]) j--;
+    return j + 1;
+  };
+  const cell = (p, k, v) => `<td class="${k === sortKey && isTop(p) ? "best" : ""}">${v}</td>`;
   t.innerHTML =
     `<thead><tr><th>#</th>${COLS.map(([k, l]) => `<th class="sortable ${k === sortKey ? "sorted" : ""}" data-k="${k}">${l}${k === sortKey ? (sortDir < 0 ? " ▼" : " ▲") : ""}</th>`).join("")}</tr></thead><tbody>` +
-    stats.map((p, i) => `<tr class="${byAvg && i === 0 ? "top1" : ""}"><td>${byAvg ? medal(i) : `<span class="rk">${i + 1}</span>`}</td>
+    stats.map((p, i) => `<tr class="${isTop(p) ? "top1" : ""}"><td>${numeric && sortDir < 0 ? medal(place(i) - 1) : `<span class="rk">${place(i)}</span>`}</td>
       <td style="text-align:left">${plink(p.name)}</td>
-      <td class="bar ${p.avg === best ? "best" : "strong"}" style="--w:${barW(p.avg, best)}">${fmt(p.avg)}</td>
-      <td>${p.count}</td><td>${p.days}</td><td>${p.total}</td>
-      <td>${p.high}</td><td>${p.bestSeries}</td><td>${p.over200}</td><td>${p.over250}</td></tr>`).join("") + "</tbody>";
+      <td class="bar ${sortKey === "avg" && isTop(p) ? "best" : "strong"}" style="--w:${barW(p.avg, bestAvg)}">${fmt(p.avg)}</td>
+      ${cell(p, "count", p.count)}${cell(p, "total", p.total)}
+      ${cell(p, "high", p.high)}${cell(p, "bestSeries", p.bestSeries)}${cell(p, "over200", p.over200)}${cell(p, "over250", p.over250)}</tr>`).join("") + "</tbody>";
   t.querySelectorAll("th.sortable").forEach((th) => th.onclick = () => {
     const k = th.dataset.k;
     if (k === sortKey) sortDir = -sortDir; else { sortKey = k; sortDir = k === "name" ? 1 : -1; }
