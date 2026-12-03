@@ -664,9 +664,9 @@ $("#btnReload").onclick = () => location.reload();
 $("#tvClose").onclick = () => $("#topView").close();
 $("#pClose").onclick = () => $("#player").close();
 
-// 選手頁各區塊的展開狀態（預設全部展開，資料自動更新時保留使用者的選擇）
+// 選手頁各區塊的展開狀態（歷史紀錄預設收合、其他預設展開；資料自動更新時保留使用者的選擇）
 const pFold = new Map();
-const pFoldOpen = (k) => pFold.has(k) ? pFold.get(k) : true;
+const pFoldOpen = (k) => pFold.has(k) ? pFold.get(k) : k !== "days";
 function openPlayer(name) {
   const stats = playerStats().sort((a, b) => b.avg - a.avg);
   const p = stats.find((x) => x.name === name);
