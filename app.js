@@ -86,7 +86,7 @@ window.addEventListener("pageshow", (e) => { if (e.persisted) resumeLive(); });
 // 保險：頁面開著時每 60 秒檢查一次
 setInterval(() => { if (sb && !document.hidden) fetchRemote(); }, 60000);
 
-let fetchSeq = 0, sweptOnce = false;
+let fetchSeq = 0, sweptOnce = false, lastSig = "";
 async function fetchRemote() {
   const seq = ++fetchSeq;
   const { data: rows, error } = await sb.from("sessions").select("*").order("date", { ascending: false });
@@ -104,12 +104,17 @@ async function fetchRemote() {
   if (seq !== fetchSeq) return;
   placeList = pl.error ? null : pl.data;
   notice("");
+  // 資料跟上次一樣就不重畫，避免正在滑動的表格被重設
+  const sig = JSON.stringify([rows, placeList]);
+  if (sig === lastSig) return;
+  lastSig = sig;
   render();
   if (isEditor && !sweptOnce) { sweptOnce = true; sweepQuiet(); }
 }
 
 async function loadBackup() {
   online = false;
+  lastSig = "";
   try {
     const res = await fetch("data.json", { cache: "no-store" });
     if (res.ok) allSessions = normalize(await res.json()).sessions;
@@ -314,7 +319,14 @@ function playerStats(sessions = data.sessions) {
 }
 
 /* ---------- 畫面 ---------- */
+// 每個表格的識別，用來在重畫後還原左右捲動位置
+const wrapKey = (w) => w.querySelector("table[id]")?.id || w.closest("[data-day]")?.dataset.day || (w.closest("section.month") ? "m:" + w.closest("section.month").dataset.m : "");
 function render() {
+  const scrolls = new Map([...document.querySelectorAll("main .table-wrap")].map((w) => [wrapKey(w), w.scrollLeft]).filter(([k, x]) => k && x));
+  renderAll();
+  document.querySelectorAll("main .table-wrap").forEach((w) => { const x = scrolls.get(wrapKey(w)); if (x) w.scrollLeft = x; });
+}
+function renderAll() {
   data = { sessions: (viewMode === "all" ? allSessions : allSessions.filter((s) => s.mode === viewMode)) };
   renderModeTabs();
   const stats = playerStats();
@@ -479,7 +491,7 @@ function monthHtml(m, list, avgOf, olderMonths) {
       <td class="bar ${r.avg === bestAvg ? "best" : "strong"}" style="--w:${barW(r.avg, bestAvg)}">${fmt(r.avg)}</td><td>${r.cmp.html}</td><td>${r.total}</td><td>${r.games.length}</td><td>${r.days}</td>
       <td class="${r.high === monthHigh ? "best" : ""}">${r.high}</td><td>${r.bestSeries}</td><td>${r.over200}</td><td>${r.over250}</td></tr>`).join("")}</tbody>
   </table>`;
-  return `<section class="month">
+  return `<section class="month" data-m="${m}">
     <div class="month-head"><h2><span class="yr">${m.slice(0, 4)}</span>${+m.slice(5)} 月</h2>${badge}</div>
     <div class="table-wrap">${table}</div>
     <details data-month="${m}" ${openMonths.has(m) ? "open" : ""}>
