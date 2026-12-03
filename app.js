@@ -666,7 +666,9 @@ function openPlayer(name) {
   const nGames = Math.max(...days.map((d) => d.a.length));
   const bestDay = Math.max(...days.map((d) => d.avg));
   const dayTable = `<table><thead><tr><th>日期</th>${Array.from({ length: nGames }, (_, i) => `<th>第 ${i + 1} 局</th>`).join("")}<th>總分</th><th>均分</th><th>當日名次</th></tr></thead><tbody>` +
-    days.map((d) => `<tr><td>${esc(d.s.date)}</td>${Array.from({ length: nGames }, (_, i) => {
+    days.map((d) => `<tr><td>${(d.s.frames?.[name] || []).some(Boolean)
+      ? `<button type="button" class="fr-score" data-frday="${data.sessions.indexOf(d.s)}" data-frn="${esc(name)}" title="查看當日 10 格明細">${esc(d.s.date)}</button>`
+      : esc(d.s.date)}</td>${Array.from({ length: nGames }, (_, i) => {
       const v = d.a[i];
       const cls = typeof v !== "number" ? "" : v === p.high ? "day-high" : v >= 200 ? "game-high" : "";
       return `<td class="${cls}">${typeof v === "number" ? v : "—"}</td>`;
@@ -1117,6 +1119,27 @@ $("#frDone").onclick = () => {
   $("#frameDlg").close();
   drawGrid();
 };
+
+/* 選手頁歷史紀錄：點日期，彈出當天每一局的 10 格明細 */
+document.addEventListener("click", (e) => {
+  const c = e.target.closest("[data-frday]");
+  if (!c) return;
+  const s = data.sessions[+c.dataset.frday], name = c.dataset.frn;
+  if (!s) return;
+  const a = s.scores[name] || [], fs = s.frames?.[name] || [];
+  const r = frameRates(fs.filter(Boolean));
+  const pct = (x, y) => (y ? `${fmt((x / y) * 100)}%` : "—");
+  const games = a.map((v, gi) => typeof v !== "number" ? "" : `<div class="fv-game">
+      <div class="fv-gh"><span>第 ${gi + 1} 局</span><b>${v}</b></div>
+      ${fs[gi] ? boardHtml(fs[gi]) : `<p class="muted fv-none">這局沒有 10 格紀錄</p>`}</div>`).join("");
+  const g = valid(a);
+  $("#fvTitle").innerHTML = `${esc(name)}<span class="fv-sub">${esc(s.date)}${s.note ? `・${esc(s.note)}` : ""}</span>`;
+  $("#fvBody").innerHTML = games + `<div class="fv-total fv-day">
+      ${r.games ? `<span>全倒率 <i>${pct(r.strike, r.fresh)}</i></span><span>補中率 <i>${pct(r.spare, r.chance)}</i></span><span>開花率 <i>${pct(r.split, r.fresh)}</i></span>` : ""}
+      <span>總分 <b>${sum(g)}</b></span><span>均分 <b>${fmt(sum(g) / (g.length || 1))}</b></span></div>`;
+  $("#frameView").showModal();
+  $("#frameView").scrollTop = 0;
+});
 
 /* 每日紀錄：點有 10 格紀錄的分數，彈出該局計分板 */
 document.addEventListener("click", (e) => {

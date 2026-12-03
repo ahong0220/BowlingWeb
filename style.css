@@ -698,3 +698,13 @@ dialog.player-dialog[open]::backdrop { animation: backdropFadeIn .28s ease-out; 
 #pBody details.p-fold[open] > summary .mchev { margin-bottom: 6px; }
 #pBody details.p-fold:not([open]) > summary.p-head { margin-bottom: 0; }
 #pBody .p-empty { margin: 0 0 8px; }
+
+/* 選手頁：點日期看當日所有局的 10 格明細 */
+dialog.frame-dialog.view { max-height: 90dvh; overflow-y: auto; }
+.fv-game + .fv-game { margin-top: 16px; }
+.fv-gh { display: flex; justify-content: space-between; align-items: baseline; margin: 0 2px 6px; color: var(--muted); font-size: .85rem; }
+.fv-gh b { color: var(--text); font: 600 1.1rem var(--num); }
+.fv-none { margin: 0; padding: 10px 2px; font-size: .85rem; border-top: 1px solid var(--line); }
+.fv-day { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: baseline; gap: 6px 18px; margin-top: 18px; padding-top: 12px; border-top: 1px solid var(--line); }
+.fv-day i { font-style: normal; color: var(--text); font-family: var(--num); margin-left: 4px; }
+.fv-day b { font-size: 1.2rem; }
