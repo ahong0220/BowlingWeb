@@ -605,12 +605,15 @@ $("#player").addEventListener("close", () => {
 });
 $("#pClose").onclick = () => $("#player").close();
 
+// 選手頁各區塊的展開狀態（預設全部展開，資料自動更新時保留使用者的選擇）
+const pFold = new Map();
+const pFoldOpen = (k) => pFold.has(k) ? pFold.get(k) : true;
 function openPlayer(name) {
   const stats = playerStats().sort((a, b) => b.avg - a.avg);
   const p = stats.find((x) => x.name === name);
   if (!p) return;
   const rank = stats.indexOf(p) + 1;
-  // 每次打球紀錄（新到舊）
+  // 歷史紀錄（新到舊）
   const days = data.sessions.filter((s) => valid(s.scores[name]).length).map((s) => {
     const a = s.scores[name], g = valid(a);
     const pl = placesOf(s).get(name);
@@ -669,14 +672,30 @@ function openPlayer(name) {
       return `<td class="${cls}">${typeof v === "number" ? v : "—"}</td>`;
     }).join("")}<td>${d.tot}</td><td class="${d.avg === bestDay ? "best" : "strong"}">${fmt(d.avg)}</td><td>${d.place} / ${d.people}</td></tr>`).join("") + `</tbody></table>`;
 
+  // 200+ 紀錄：前 10 高分
+  const tops = days.flatMap((d) => d.a.map((v, gi) => ({ v, gi, d })))
+    .filter((x) => typeof x.v === "number" && x.v >= 200)
+    .sort((a, b) => b.v - a.v || b.d.s.date.localeCompare(a.d.s.date) || a.gi - b.gi);
+  const topTable = tops.length
+    ? `<table><thead><tr><th>#</th><th>分數</th><th>日期</th><th>局次</th><th>地點</th></tr></thead><tbody>` +
+      tops.slice(0, 10).map((x, i) => {
+        const si = data.sessions.indexOf(x.d.s), fr = x.d.s.frames?.[name]?.[x.gi];
+        const sc = fr ? `<button type="button" class="fr-score" data-frs="${si}" data-frn="${esc(name)}" data-frg="${x.gi}" title="查看 10 格紀錄">${x.v}</button>` : x.v;
+        return `<tr><td>${i + 1}</td><td class="${x.v === p.high ? "day-high" : "game-high"}">${sc}</td><td>${esc(x.d.s.date)}</td><td>第 ${x.gi + 1} 局</td><td>${esc(x.d.s.note || "—")}</td></tr>`;
+      }).join("") + `</tbody></table>`
+    : `<p class="muted p-empty">還沒有 200 分以上的紀錄。</p>`;
+  const fold = (key, title, sub, body) => `<details class="month-fold p-fold" data-pfold="${key}" ${pFoldOpen(key) ? "open" : ""}>
+    <summary class="month-head p-head"><span class="mchev" aria-hidden="true"></span><h3>${title}</h3>${sub ? `<span class="p-sub">${sub}</span>` : ""}</summary>${body}</details>`;
+
   $("#pName").innerHTML = `${esc(name)} ${modeTag(viewMode)}`;
   $("#pBody").innerHTML = `
     <div class="cards">${cards.map(([l, v, sub]) => `<div class="card"><div class="label">${l}</div><div class="value">${v}</div><div class="sub">${esc(sub)}</div></div>`).join("")}</div>
     ${ratesHtml}
-    <h3>每月均分</h3><div class="table-wrap">${monthTable}</div>
-    <h3>每次打球紀錄</h3>
-    <p class="color-key"><span class="day-high">■</span> 個人最高分　<span class="game-high">■</span> 200 分以上</p>
-    <div class="table-wrap">${dayTable}</div>`;
+    ${fold("month", "每月均分", `${mlist.length} 個月`, `<div class="table-wrap">${monthTable}</div>`)}
+    ${fold("top", "200+ 紀錄", tops.length ? `共 ${tops.length} 局${tops.length > 10 ? "・顯示前 10 高" : ""}` : "", tops.length ? `<div class="table-wrap">${topTable}</div>` : topTable)}
+    ${fold("days", "歷史紀錄", `${days.length} 天`, `<p class="color-key"><span class="day-high">■</span> 個人最高分　<span class="game-high">■</span> 200 分以上</p>
+    <div class="table-wrap">${dayTable}</div>`)}`;
+  $("#pBody").querySelectorAll("details[data-pfold]").forEach((d) => d.ontoggle = () => pFold.set(d.dataset.pfold, d.open));
   if (!$("#player").open) $("#player").showModal();
   $("#player").scrollTop = 0;
 }

@@ -689,3 +689,12 @@ dialog.player-dialog[open]::backdrop { animation: backdropFadeIn .28s ease-out; 
   dialog.player-dialog[open], dialog.player-dialog[open]::backdrop { animation: none; }
   .spinner { animation-duration: 2s; }
 }
+
+/* 選手頁：每月均分／200+ 紀錄／歷史紀錄可收合 */
+#pBody summary.p-head { margin: 36px 0 14px; gap: 12px; }
+#pBody summary.p-head h3 { margin: 0; font-size: 1.05rem; font-weight: 600; }
+#pBody .p-sub { color: var(--muted); font-size: .82rem; }
+#pBody .p-head .mchev { width: 9px; height: 9px; margin: 0 2px 3px 2px; }
+#pBody details.p-fold[open] > summary .mchev { margin-bottom: 6px; }
+#pBody details.p-fold:not([open]) > summary.p-head { margin-bottom: 0; }
+#pBody .p-empty { margin: 0 0 8px; }
