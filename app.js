@@ -590,6 +590,17 @@ function openPlayer(name) {
     ["200+ 局數", p.over200, p.count ? `占 ${fmt((p.over200 / p.count) * 100)}%` : ""],
     ["250+ 局數", p.over250, p.count ? `占 ${fmt((p.over250 / p.count) * 100)}%` : ""],
   ];
+  // 10 格紀錄統計
+  const fgames = days.flatMap((d) => (d.s.frames[name] || []).filter(Boolean));
+  const fr = frameRates(fgames);
+  const pct = (a, b) => (b ? `${fmt((a / b) * 100)}<small class="unit">%</small>` : "—");
+  const rates = [
+    ["全倒率", pct(fr.strike, fr.fresh), fr.fresh ? `${fr.strike} / ${fr.fresh}` : ""],
+    ["補中率", pct(fr.spare, fr.chance), fr.chance ? `${fr.spare} / ${fr.chance}` : ""],
+    ["開花率", pct(fr.split, fr.fresh), fr.fresh ? `${fr.split} / ${fr.fresh}` : ""],
+  ];
+  const ratesHtml = `<div class="rates">${rates.map(([l, v, sub]) => `<div class="rate"><div class="label">${l}</div><div class="value">${v}</div><div class="sub">${sub}</div></div>`).join("")}</div>
+    <p class="rates-note">${fr.games ? `依 ${fr.games} 局 10 格紀錄計算` : "還沒有 10 格紀錄，輸入後會自動計算"}</p>`;
   const diffCell = (d) => {
     if (d == null) return `<td><span class="muted">—</span></td>`;
     const r = Math.round(d * 10) / 10;
@@ -609,6 +620,7 @@ function openPlayer(name) {
   $("#pName").innerHTML = `${esc(name)} ${modeTag(viewMode)}`;
   $("#pBody").innerHTML = `
     <div class="cards">${cards.map(([l, v, sub]) => `<div class="card"><div class="label">${l}</div><div class="value">${v}</div><div class="sub">${esc(sub)}</div></div>`).join("")}</div>
+    ${ratesHtml}
     <h3>每月均分</h3><div class="table-wrap">${monthTable}</div>
     <h3>每次打球紀錄</h3>
     <p class="color-key"><span class="day-high">■</span> 個人最高分　<span class="game-high">■</span> 200 分以上</p>
@@ -887,6 +899,24 @@ function boardFrames(fr, sp, cur = null, editable = false) {
 function boardHtml(g) {
   const { fr, sp } = rollsToFrames(g);
   return boardFrames(fr, sp);
+}
+
+/* 全倒率／補中率／開花率：只用有 10 格紀錄的局計算
+   全倒率 = 全倒次數 ÷ 全新一輪（10 瓶全站）的球數
+   補中率 = 補中次數 ÷ 第一球沒全倒、要補的次數
+   開花率 = 開花次數 ÷ 全新一輪的球數 */
+function frameRates(games) {
+  const t = { games: games.length, fresh: 0, strike: 0, chance: 0, spare: 0, split: 0 };
+  for (const g of games) {
+    const b = bowlGame(g.r);
+    let left = 10;
+    g.r.forEach((v, i) => {
+      if (b.freshAt[i]) { t.fresh++; if (v === 10) t.strike++; else left = 10 - v; }
+      else { t.chance++; if (v === left) t.spare++; }
+    });
+    t.split += (g.s || []).length;
+  }
+  return t;
 }
 
 /* 輸入 10 格的視窗：點計分板上的任一格可跳過去修改 */
