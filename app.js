@@ -660,6 +660,7 @@ window.addEventListener("hashchange", routeHash);
 $("#player").addEventListener("close", () => {
   if (location.hash.startsWith("#p=")) history.replaceState(null, "", location.pathname + location.search);
 });
+$("#btnReload").onclick = () => location.reload();
 $("#tvClose").onclick = () => $("#topView").close();
 $("#pClose").onclick = () => $("#player").close();
 

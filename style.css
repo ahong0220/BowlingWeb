@@ -718,3 +718,16 @@ dialog.frame-dialog.view { max-height: 90dvh; overflow-y: auto; }
 .top-dialog { width: min(560px, 96vw); }
 .top-table th:nth-child(2), .top-table td:nth-child(2) { text-align: left; }
 .top-table td, .top-table th { white-space: nowrap; }
+
+/* 模式切換同一列右側：重整網頁 */
+.mode-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-top: 28px; }
+.mode-row .mode-tabs { margin-top: 0; }
+button.reload { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--line); flex: none; }
+button.reload svg { width: 15px; height: 15px; }
+button.reload:active svg { transform: rotate(180deg); transition: transform .2s; }
+@media (max-width: 600px) {
+  .mode-row { margin-top: 20px; }
+  .mode-row .mode-tabs { margin-top: 0; }
+  button.reload { padding: 5px 10px; font-size: .8rem; }
+  button.reload svg { width: 13px; height: 13px; }
+}
