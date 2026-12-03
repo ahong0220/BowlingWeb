@@ -549,9 +549,19 @@ function sessionHtml(s, idx) {
     .map((r) => ({ ...r, hcp: r.tot + r.b * r.g.length }))
     .sort((p, q) => (league ? p.pl.order - q.pl.order : q.avg - p.avg));
   const bestAvg = Math.max(...rows.map((r) => r.avg));
+  // 當日 10 格紀錄的全倒率／補中率／開花率（當天有人輸入 10 格才顯示這三欄）
+  const hasFr = rows.some((r) => (s.frames[r.n] || []).some(Boolean));
+  rows.forEach((r) => Object.assign(r, rateFields((s.frames[r.n] || []).filter(Boolean))));
+  const dayBest = {};
+  for (const k of ["strikeRate", "spareRate", "splitRate"]) {
+    const v = rows.map((r) => r[k]).filter((x) => x != null);
+    dayBest[k] = v.length ? (LOWER_BETTER.has(k) ? Math.min(...v) : Math.max(...v)) : null;
+  }
+  const rateCols = (r) => hasFr ? ["strikeRate", "spareRate", "splitRate"].map((k) => `<td class="${r[k] != null && r[k] === dayBest[k] && rows.filter((x) => x[k] != null).length > 1 ? "best" : ""}">${pctCell(r[k])}</td>`).join("") : "";
+  const dayRates = rateFields(rows.flatMap((r) => (s.frames[r.n] || []).filter(Boolean)));
   const gameHigh = Array.from({ length: nGames }, (_, i) => Math.max(...valid(rows.map((r) => r.a[i]))));
   const games = Array.from({ length: nGames }, (_, i) => i);
-  const head = `<tr>${league ? "<th>名次</th>" : ""}<th>選手</th>${league ? "<th>加分</th>" : ""}${games.map((i) => `<th><span class="gh">${s.videos[i] ? `<a class="vid" href="${esc(s.videos[i])}" target="_blank" rel="noopener" title="觀看第 ${i + 1} 局影片">▶ 第 ${i + 1} 局</a>` : `第 ${i + 1} 局`}${s.images[i] ? imgBtn(s.images[i], `${s.date}　第 ${i + 1} 局`) : ""}</span></th>`).join("")}<th>總分</th><th>均分</th>${league ? '<th class="hcp-h">加分後 總分／均分</th>' : ""}</tr>`;
+  const head = `<tr>${league ? "<th>名次</th>" : ""}<th>選手</th>${league ? "<th>加分</th>" : ""}${games.map((i) => `<th><span class="gh">${s.videos[i] ? `<a class="vid" href="${esc(s.videos[i])}" target="_blank" rel="noopener" title="觀看第 ${i + 1} 局影片">▶ 第 ${i + 1} 局</a>` : `第 ${i + 1} 局`}${s.images[i] ? imgBtn(s.images[i], `${s.date}　第 ${i + 1} 局`) : ""}</span></th>`).join("")}<th>總分</th><th>均分</th>${hasFr ? "<th>全倒率</th><th>補中率</th><th>開花率</th>" : ""}${league ? '<th class="hcp-h">加分後 總分／均分</th>' : ""}</tr>`;
   const body = rows.map((r) => `<tr class="${league && r.pl.place === 1 ? "top1" : ""}">
     ${league ? `<td>${medal(r.pl.place - 1)}</td>` : ""}
     <td>${plink(r.n)}</td>
@@ -562,13 +572,13 @@ function sessionHtml(s, idx) {
       const fr = typeof v === "number" && s.frames[r.n]?.[i];
       return `<td class="${cls}">${typeof v !== "number" ? "—" : fr ? `<button type="button" class="fr-score" data-frs="${idx}" data-frn="${esc(r.n)}" data-frg="${i}" title="查看 10 格紀錄">${v}</button>` : v}</td>`;
     }).join("")}
-    <td>${r.tot}</td><td class="${r.avg === bestAvg ? "best" : "strong"}">${fmt(r.avg)}</td>
+    <td>${r.tot}</td><td class="${r.avg === bestAvg ? "best" : "strong"}">${fmt(r.avg)}</td>${rateCols(r)}
     ${league ? `<td class="hcp ${r.pl.place === 1 ? "first" : ""}" title="總分 ${r.tot} ＋ 加分 ${r.b} × ${r.g.length} 局"><b>${r.hcp}</b><span class="sep">／</span>${fmt(r.hcp / r.g.length)}</td>` : ""}</tr>`).join("");
   const gameAvgs = games.map((i) => {
     const col = valid(rows.map((r) => r.a[i]));
     return `<td>${col.length ? fmt(sum(col) / col.length) : "—"}</td>`;
   }).join("");
-  const foot = `<tfoot><tr>${league ? "<td></td>" : ""}<td>各局均分</td>${league ? "<td></td>" : ""}${gameAvgs}<td>${sum(dayAll)}</td><td>${fmt(sum(dayAll) / dayAll.length)}</td>${league ? "<td></td>" : ""}</tr></tfoot>`;
+  const foot = `<tfoot><tr>${league ? "<td></td>" : ""}<td>各局均分</td>${league ? "<td></td>" : ""}${gameAvgs}<td>${sum(dayAll)}</td><td>${fmt(sum(dayAll) / dayAll.length)}</td>${hasFr ? `<td>${pctCell(dayRates.strikeRate)}</td><td>${pctCell(dayRates.spareRate)}</td><td>${pctCell(dayRates.splitRate)}</td>` : ""}${league ? "<td></td>" : ""}</tr></tfoot>`;
   const key = `${s.date}|${s.mode}`;
   return `<details class="session" data-day="${esc(key)}" ${openDays.has(key) ? "open" : ""}>
     <summary class="session-head"><span class="chev" aria-hidden="true"></span><h3><span class="d-full">${esc(s.date)}</span><span class="d-short">${esc(s.date.slice(5).split("-").map(Number).join("/"))}</span></h3><span class="sh-tag">${modeTag(s.mode)}</span><span class="sh-place">${esc(s.note) || '<span class="muted">—</span>'}</span><span class="sh-num">${rows.length} 人</span><span class="sh-num">${Math.max(0, ...rows.map((r) => valid(r.a).length))} 局</span><span class="sh-edit"><button type="button" class="edit-only" data-edit="${idx}">編輯</button></span></summary>
