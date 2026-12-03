@@ -47,7 +47,7 @@ main { padding-bottom: 96px; }
 header { padding-top: clamp(28px, 5vw, 64px); }
 .hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 20px; flex-wrap: wrap; }
 .brand-en { color: var(--muted); font-size: .9rem; font-weight: 500; margin-bottom: 6px; }
-h1 { margin: 0; font-size: clamp(2rem, 4.6vw, 3.2rem); font-weight: 700; letter-spacing: -.02em; line-height: 1.05; }
+h1 { margin: 0; font-family: var(--num); font-size: clamp(2.2rem, 5vw, 3.4rem); font-weight: 600; letter-spacing: -.035em; line-height: 1.05; }
 .hero-month { display: flex; align-items: baseline; gap: 6px; font-family: var(--num); line-height: 1; }
 .hero-month .yr { color: var(--muted); font-size: 1rem; font-weight: 400; }
 .hero-month b { font-size: clamp(2.6rem, 6vw, 4rem); font-weight: 200; letter-spacing: -.04em; }
