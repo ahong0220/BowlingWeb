@@ -650,6 +650,7 @@ function sessionHtml(s, idx) {
   const key = `${s.date}|${s.mode}`;
   return `<details class="session" data-day="${esc(key)}" ${openDays.has(key) ? "open" : ""}>
     <summary class="session-head"><span class="chev" aria-hidden="true"></span><h3><span class="d-full">${esc(s.date)}</span><span class="d-short">${esc(s.date.slice(5).split("-").map(Number).join("/"))}</span></h3><span class="sh-tag">${modeTag(s.mode)}</span><span class="sh-place">${esc(s.note) || '<span class="muted">—</span>'}</span><span class="sh-num">${rows.length} 人</span><span class="sh-num">${Math.max(0, ...rows.map((r) => valid(r.a).length))} 局</span><span class="sh-edit"><button type="button" class="edit-only sh-entry" data-entry="${idx}" title="只輸入或修改一位選手的分數">我的分數</button><button type="button" class="edit-only" data-edit="${idx}">編輯</button></span></summary>
+    <div class="sess-entry edit-only"><button type="button" data-entry="${idx}">＋ 輸入我的分數</button></div>
     ${league ? '<p class="session-note" title="同分時依序比較最高一局、第二高一局……（皆含加分）">依加分後總分排名，同分比最高局</p>' : ""}
     <div class="table-wrap"><table class="${league ? "league-table" : ""}"><thead>${head}</thead><tbody>${body}</tbody>${foot}</table></div></details>`;
 }
@@ -1515,12 +1516,12 @@ $("#editorForm").onsubmit = async (e) => {
 };
 
 /* ---------- 群組：先建立空的紀錄，各管理員再分別輸入自己的分數 ---------- */
-// 上方「進行中的群組」：還沒有人輸入的群組，以及最近 2 天內的紀錄
+// 上方「進行中的群組」：還沒有人輸入的群組，以及今天的紀錄（過去的紀錄改從該日紀錄的「我的分數」輸入）
 function renderGroups() {
   const el = $("#groups");
   if (!el) return;
-  const since = new Date(Date.now() - 2 * 864e5).toLocaleDateString("sv-SE");
-  const list = allSessions.filter((s) => !hasScores(s) || s.date >= since);
+  const today = new Date().toLocaleDateString("sv-SE");
+  const list = allSessions.filter((s) => !hasScores(s) || s.date === today);
   el.hidden = !list.length;
   el.innerHTML = list.length ? `<div class="grp-title">進行中的群組</div>` + list.map((s) => {
     const names = Object.keys(s.scores).filter((n) => valid(s.scores[n]).length);
