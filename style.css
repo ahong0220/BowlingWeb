@@ -731,3 +731,40 @@ button.reload:active svg { transform: rotate(180deg); transition: transform .2s;
   button.reload { padding: 5px 10px; font-size: .8rem; }
   button.reload svg { width: 13px; height: 13px; }
 }
+
+/* ---------- 群組 ---------- */
+#editor.kind-group .full-only { display: none !important; }
+#editor:not(.kind-group) .group-only { display: none; }
+.kind-pick { margin: 4px 0 10px; }
+.groups { margin-top: 18px; border: 1px solid rgba(212,255,58,.25); background: var(--volt-soft); border-radius: 16px; padding: 10px 16px; }
+.grp-title { font-size: .8rem; color: var(--volt); font-weight: 600; letter-spacing: .04em; margin: 2px 0 4px; }
+.grp { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; padding: 8px 0; border-top: 1px solid var(--line); font-size: .9rem; }
+.grp:first-of-type { border-top: 0; }
+.grp-date { font: 600 1rem var(--num); }
+.grp-place { color: var(--muted); }
+.grp-who { color: var(--muted); font-size: .82rem; flex: 1 1 200px; }
+.grp-act { display: flex; gap: 6px; margin-left: auto; }
+.grp-act button { padding: 6px 12px; font-size: .82rem; }
+.entry-dialog { width: min(460px, 96vw); }
+.en-sub { margin: 0 0 14px; color: var(--muted); font-size: .9rem; }
+.en-who { display: flex; align-items: center; gap: 12px; margin: 10px 0; }
+.en-who > label { width: 40px; flex: none; color: var(--muted); font-size: .85rem; }
+.en-who .name-pick { flex: 1; display: flex; flex-direction: column; gap: 6px; }
+.en-who select, .en-who input { width: 100%; }
+#enBonus { max-width: 120px; }
+.en-games { display: flex; flex-direction: column; gap: 8px; margin: 14px 0 6px; }
+.en-g { display: flex; align-items: center; gap: 12px; }
+.en-l { width: 40px; flex: none; color: var(--muted); font-size: .85rem; white-space: nowrap; }
+.en-g input.score { flex: 1; font: 500 1.15rem var(--num); text-align: center; }
+.en-g input.has-fr { color: var(--volt); cursor: pointer; }
+.en-g .fr-open { flex: none; padding: 8px 12px; font-size: .8rem; }
+.session-head .sh-edit { gap: 6px; }
+@media (max-width: 600px) {
+  .groups { padding: 8px 12px; margin-top: 12px; }
+  .grp { font-size: .85rem; }
+  .grp-act { width: 100%; margin-left: 0; }
+  .grp-act button { flex: 1; }
+  .en-l { width: 48px; }
+  .session-head .sh-edit { gap: 4px; }
+  .session-head .sh-entry { display: none !important; }
+}

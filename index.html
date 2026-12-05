@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600;700&family=Noto+Sans+TC:wght@300;400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261205a">
+<link rel="stylesheet" href="style.css?v=20261205b">
 </head>
 <body>
 <div id="pageLoader" class="page-loader" role="status" aria-label="載入中"><div class="spinner"></div><p>載入中…</p></div>
@@ -45,6 +45,7 @@
     <button id="btnExport" title="下載目前所有資料作為備份">匯出備份</button>
     <label class="btn" title="上傳 JSON，同日期的紀錄會被覆蓋">匯入 JSON<input type="file" id="fileImport" accept=".json,application/json" hidden></label>
   </div>
+  <section id="groups" class="groups edit-only" hidden></section>
   <p id="notice" class="notice" hidden></p>
 </header>
 
@@ -63,6 +64,12 @@
 <dialog id="editor">
   <form method="dialog" id="editorForm">
     <h2 id="editorTitle">新增紀錄</h2>
+    <fieldset class="mode-pick kind-pick" id="edKindRow">
+      <legend>新增方式</legend>
+      <label><input type="radio" name="edKind" value="full" checked> 直接輸入分數</label>
+      <label><input type="radio" name="edKind" value="group"> 建立群組（每人各自輸入）</label>
+    </fieldset>
+    <p class="hint group-only">先建立這一天的空白群組，之後每位管理員在上方「進行中的群組」按「輸入我的分數」，各自填自己的分數與 10 格。</p>
     <div class="row">
       <div class="date-field">
         <label for="edDate">日期</label>
@@ -81,14 +88,14 @@
         </div>
       </div>
     </div>
-    <div class="table-wrap"><table id="edGrid" class="grid"></table></div>
-    <div class="row">
+    <div class="table-wrap full-only"><table id="edGrid" class="grid"></table></div>
+    <div class="row full-only">
       <button type="button" id="edAddPlayer">＋ 選手</button>
       <button type="button" id="edAddGame">＋ 一局</button>
       <button type="button" id="edRemoveGame">－ 一局</button>
     </div>
-    <p class="hint">分數範圍 0–300，沒打的局留空即可。週賽的「加分」只用於該場排名（每局加上加分），不計入均分、總分等統計。</p>
-    <div class="videos">
+    <p class="hint full-only">分數範圍 0–300，沒打的局留空即可。週賽的「加分」只用於該場排名（每局加上加分），不計入均分、總分等統計。</p>
+    <div class="videos full-only">
       <div class="videos-title">每局影片與圖片 <span class="hint">選填：影片貼上 YouTube 等網址；圖片可上傳計分板照片等（會自動壓縮）</span></div>
       <div id="edVideos" class="videos-grid"></div>
     </div>
@@ -97,6 +104,34 @@
       <button type="button" id="edDelete" class="danger">刪除此日</button>
       <span class="grow"></span>
       <button type="button" id="edCancel">取消</button>
+      <button type="submit" class="primary" id="edSubmit">儲存</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="entry" class="entry-dialog">
+  <form method="dialog" id="entryForm">
+    <h2 id="enTitle">輸入分數</h2>
+    <p id="enSub" class="en-sub"></p>
+    <div class="en-who">
+      <label>選手</label>
+      <div id="enPick" class="name-pick"></div>
+    </div>
+    <div class="en-who" id="enBonusRow">
+      <label for="enBonus">加分</label>
+      <input id="enBonus" inputmode="numeric" placeholder="0">
+    </div>
+    <div id="enGames" class="en-games"></div>
+    <div class="row">
+      <button type="button" id="enAddGame">＋ 一局</button>
+      <button type="button" id="enRmGame">－ 一局</button>
+    </div>
+    <p class="hint">只會更新這位選手的分數，不會影響其他人同時輸入的資料。</p>
+    <p id="enError" class="error"></p>
+    <div class="row end">
+      <button type="button" id="enRemove" class="danger">移除</button>
+      <span class="grow"></span>
+      <button type="button" id="enCancel">取消</button>
       <button type="submit" class="primary">儲存</button>
     </div>
   </form>
@@ -198,7 +233,7 @@
 
 <datalist id="playerList"></datalist>
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js?v=20261205a"></script>
-<script src="app.js?v=20261205a"></script>
+<script src="config.js?v=20261205b"></script>
+<script src="app.js?v=20261205b"></script>
 </body>
 </html>

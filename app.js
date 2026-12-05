@@ -8,8 +8,10 @@ const MODES = { league: "週賽", personal: "練習", all: "全部" };
 const urlMode = new URLSearchParams(location.search).get("mode");
 let viewMode = MODES[urlMode] ? urlMode : (MODES[localStorage.getItem("bowling-mode")] ? localStorage.getItem("bowling-mode") : "all");
 const keyOf = (s) => `${s.date}|${s.mode}`;
+// 有任何一位選手打了至少一局（空的群組不算進統計）
+const hasScores = (s) => Object.values(s.scores).some((a) => (a || []).some((v) => typeof v === "number"));
 let sortKey = "avg", sortDir = -1;
-let editingIndex = -1;
+let editingSession = null;   // 正在完整編輯的那筆紀錄（新增時為 null）
 
 // Supabase：有設定 config.js 就從資料庫讀寫；沒有或連不上時改讀 data.json（唯讀）
 const CFG = window.BOWLING_CONFIG || {};
@@ -245,7 +247,7 @@ if (sb) {
 
 /* ---------- 模式切換 ---------- */
 function renderModeTabs() {
-  const count = (m) => (m === "all" ? allSessions.length : allSessions.filter((s) => s.mode === m).length);
+  const count = (m) => allSessions.filter((s) => hasScores(s) && (m === "all" || s.mode === m)).length;
   $("#modeTabs").innerHTML = ["league", "personal", "all"].map((m) =>
     `<button type="button" data-mode="${m}" class="${m === viewMode ? "on" : ""}">${MODES[m]}<span>${count(m)}</span></button>`).join("");
   $("#modeTabs").querySelectorAll("button").forEach((b) => b.onclick = () => {
@@ -336,8 +338,9 @@ function render() {
   document.querySelectorAll("main .table-wrap").forEach((w) => { const x = scrolls.get(wrapKey(w)); if (x) w.scrollLeft = x; });
 }
 function renderAll() {
-  data = { sessions: (viewMode === "all" ? allSessions : allSessions.filter((s) => s.mode === viewMode)) };
+  data = { sessions: (viewMode === "all" ? allSessions : allSessions.filter((s) => s.mode === viewMode)).filter(hasScores) };
   renderModeTabs();
+  renderGroups();
   const stats = playerStats();
   renderSummary();
   renderRanking(stats);
@@ -520,6 +523,7 @@ function renderMonths() {
   el.innerHTML = keys.map((m, i) => monthHtml(m, groups.get(m), avgOf, keys.slice(i + 1))).join("");
   // 編輯按鈕在可折疊的標題列裡，按下時不要同時展開／收合
   el.querySelectorAll("[data-edit]").forEach((b) => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openEditor(+b.dataset.edit); });
+  el.querySelectorAll("[data-entry]").forEach((b) => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openEntry(data.sessions[+b.dataset.entry]); });
   el.querySelectorAll("details[data-month]").forEach((d) => d.ontoggle = () => {
     d.open ? openMonths.add(d.dataset.month) : openMonths.delete(d.dataset.month);
   });
@@ -645,7 +649,7 @@ function sessionHtml(s, idx) {
   const foot = `<tfoot><tr>${league ? "<td></td>" : ""}<td>各局均分</td>${league ? "<td></td>" : ""}${gameAvgs}<td>${sum(dayAll)}</td><td>${fmt(sum(dayAll) / dayAll.length)}</td>${hasFr ? `<td>${pctCell(dayRates.strikeRate)}</td><td>${pctCell(dayRates.spareRate)}</td><td>${pctCell(dayRates.splitRate)}</td>` : ""}${league ? "<td></td>" : ""}</tr></tfoot>`;
   const key = `${s.date}|${s.mode}`;
   return `<details class="session" data-day="${esc(key)}" ${openDays.has(key) ? "open" : ""}>
-    <summary class="session-head"><span class="chev" aria-hidden="true"></span><h3><span class="d-full">${esc(s.date)}</span><span class="d-short">${esc(s.date.slice(5).split("-").map(Number).join("/"))}</span></h3><span class="sh-tag">${modeTag(s.mode)}</span><span class="sh-place">${esc(s.note) || '<span class="muted">—</span>'}</span><span class="sh-num">${rows.length} 人</span><span class="sh-num">${Math.max(0, ...rows.map((r) => valid(r.a).length))} 局</span><span class="sh-edit"><button type="button" class="edit-only" data-edit="${idx}">編輯</button></span></summary>
+    <summary class="session-head"><span class="chev" aria-hidden="true"></span><h3><span class="d-full">${esc(s.date)}</span><span class="d-short">${esc(s.date.slice(5).split("-").map(Number).join("/"))}</span></h3><span class="sh-tag">${modeTag(s.mode)}</span><span class="sh-place">${esc(s.note) || '<span class="muted">—</span>'}</span><span class="sh-num">${rows.length} 人</span><span class="sh-num">${Math.max(0, ...rows.map((r) => valid(r.a).length))} 局</span><span class="sh-edit"><button type="button" class="edit-only sh-entry" data-entry="${idx}" title="只輸入或修改一位選手的分數">我的分數</button><button type="button" class="edit-only" data-edit="${idx}">編輯</button></span></summary>
     ${league ? '<p class="session-note" title="同分時依序比較最高一局、第二高一局……（皆含加分）">依加分後總分排名，同分比最高局</p>' : ""}
     <div class="table-wrap"><table class="${league ? "league-table" : ""}"><thead>${head}</thead><tbody>${body}</tbody>${foot}</table></div></details>`;
 }
@@ -1054,10 +1058,11 @@ function frameRates(games) {
 /* 輸入 10 格的視窗：點計分板上的任一格可跳過去修改 */
 let frEdit = null; // { ri, gi, fr, sp, cur: {f, j} | null }
 const firstHole = (fr) => { const f = fr.findIndex((_, k) => !frameDone(fr, k)); return f < 0 ? null : { f, j: fr[f].length }; };
-function openFrameEditor(ri, gi) {
-  const row = edRows[ri], g = row.frames?.[gi];
+// row：要寫入的那一列（{ name, scores, frames }）；redraw：寫入後重畫的函式
+function openFrameEditor(ri, gi, row = edRows[ri], redraw = drawGrid) {
+  const g = row.frames?.[gi];
   const { fr, sp } = g ? rollsToFrames(g) : { fr: Array.from({ length: 10 }, () => []), sp: new Set() };
-  frEdit = { ri, gi, fr, sp, cur: firstHole(fr) };
+  frEdit = { ri, gi, fr, sp, cur: firstHole(fr), row, redraw };
   $("#frTitle").textContent = `${row.name.trim() || "選手"}・第 ${gi + 1} 局`;
   $("#frClear").hidden = !g;
   $("#frError").textContent = "";
@@ -1161,22 +1166,22 @@ $("#frameDlg").addEventListener("keydown", (e) => {
 $("#frCancel").onclick = () => $("#frameDlg").close();
 $("#frClear").onclick = () => {
   if (!confirm("確定清除這一局的 10 格紀錄？分數會改回手動輸入。")) return;
-  const row = edRows[frEdit.ri];
+  const row = frEdit.row;
   if (row.frames) row.frames[frEdit.gi] = null;
   $("#frameDlg").close();
-  drawGrid();
+  frEdit.redraw();
 };
 $("#frDone").onclick = () => {
   const { fr, sp } = frEdit, sc = scoreFrames(fr);
   if (!sc.done) { $("#frError").textContent = "10 格還沒打完。"; return; }
   const r = [], s = [];
   fr.forEach((a, f) => a.forEach((v, j) => { if (sp.has(`${f}:${j}`)) s.push(r.length); r.push(v); }));
-  const row = edRows[frEdit.ri];
+  const row = frEdit.row;
   row.frames = row.frames || [];
   row.frames[frEdit.gi] = { r, s };
   row.scores[frEdit.gi] = String(sc.total);
   $("#frameDlg").close();
-  drawGrid();
+  frEdit.redraw();
 };
 
 /* 選手頁歷史紀錄：點日期，彈出當天每一局的 10 格明細 */
@@ -1219,11 +1224,13 @@ let edRows = [], edGames = 3, edVideos = [], edImages = [];
 let edUploaded = [], edSaved = false; // 這次編輯上傳過的圖片；沒儲存就關掉時要刪掉
 
 function openEditor(idx = -1) {
-  editingIndex = idx;
+  const s = typeof idx === "object" ? idx : idx >= 0 ? data.sessions[idx] : null;
+  editingSession = s;
   edUploaded = []; edSaved = false;
   $("#edError").textContent = "";
-  if (idx >= 0) {
-    const s = data.sessions[idx];
+  setEdKind("full");
+  $("#edKindRow").hidden = !!s;
+  if (s) {
     $("#editorTitle").textContent = `編輯 ${s.date}`;
     $("#edDate").value = s.date;
     syncDateText();
@@ -1254,13 +1261,26 @@ function openEditor(idx = -1) {
   // 對話框打開時會自動聚焦第一個欄位（日期），手機上會直接跳出日期選擇器；
   // 編輯既有紀錄時先暫時停用日期欄，避免自動跳出。
   const dateEl = $("#edDate");
-  if (idx >= 0) dateEl.disabled = true;
+  if (s) dateEl.disabled = true;
   $("#editor").showModal();
-  if (idx >= 0) {
+  if (s) {
     dateEl.disabled = false;
     if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
   }
 }
+
+// 新增方式：full = 直接輸入全部分數；group = 先建立空的群組，之後各自輸入
+const getEdKind = () => document.querySelector('input[name="edKind"]:checked')?.value || "full";
+function setEdKind(k) {
+  document.querySelectorAll('input[name="edKind"]').forEach((r) => r.checked = r.value === k);
+  syncEdKind();
+}
+function syncEdKind() {
+  const g = getEdKind() === "group";
+  $("#editor").classList.toggle("kind-group", g);
+  $("#edSubmit").textContent = g ? "建立群組" : "儲存";
+}
+document.querySelectorAll('input[name="edKind"]').forEach((r) => r.onchange = syncEdKind);
 
 function setEdMode(m) { document.querySelectorAll('input[name="edMode"]').forEach((r) => r.checked = r.value === m); }
 const getEdMode = () => document.querySelector('input[name="edMode"]:checked')?.value || "league";
@@ -1414,8 +1434,8 @@ $("#edCancel").onclick = () => $("#editor").close();
 // 沒儲存就關閉：這次上傳的圖片都用不到了
 $("#editor").addEventListener("close", () => { if (!edSaved && edUploaded.length) removePhotos(edUploaded); edUploaded = []; });
 $("#edDelete").onclick = async () => {
-  if (editingIndex < 0) return;
-  const s = data.sessions[editingIndex];
+  const s = editingSession;
+  if (!s) return;
   if (!confirm(`確定刪除 ${s.date}（${MODES[s.mode]}）的紀錄？`)) return;
   if (await persist([], [{ date: s.date, mode: s.mode }])) {
     edSaved = true;
@@ -1431,6 +1451,19 @@ $("#editorForm").onsubmit = async (e) => {
   if (!date) return err("請選擇日期。");
   const scores = {}, bonus = {}, frames = {};
   const mode = getEdMode();
+  if (!editingSession && getEdKind() === "group") {
+    const ex = allSessions.find((s) => s.date === date && s.mode === mode);
+    if (ex) return err(`${date} 已經有「${MODES[mode]}」的紀錄了，請到上方「進行中的群組」或該日紀錄輸入分數。`);
+    const g = { date, mode, note: getPlace(), scores: {}, bonus: {}, videos: [], images: [], frames: {} };
+    await ensurePlace(g.note);
+    if (await persist([g])) {
+      edSaved = true;
+      if (edUploaded.length) removePhotos(edUploaded);
+      $("#editor").close();
+      openEntry(allSessions.find((s) => keyOf(s) === keyOf(g)) || g);
+    }
+    return;
+  }
   for (const r of edRows) {
     const name = r.name.trim();
     const arr = Array.from({ length: edGames }, (_, i) => parseScore((r.scores[i] ?? "").trim()));
@@ -1454,7 +1487,7 @@ $("#editorForm").onsubmit = async (e) => {
     }
   }
   if (!Object.keys(scores).length) return err("至少要輸入一位選手的分數。");
-  const old = editingIndex >= 0 ? data.sessions[editingIndex] : null;
+  const old = editingSession;
   const dup = allSessions.some((s) => s.date === date && s.mode === mode && (!old || keyOf(s) !== keyOf(old)));
   if (dup && !confirm(`${date} 已有「${MODES[mode]}」紀錄，要覆蓋嗎？`)) return;
   const videos = [];
@@ -1479,6 +1512,158 @@ $("#editorForm").onsubmit = async (e) => {
     removePhotos(candidates);
     $("#editor").close();
   }
+};
+
+/* ---------- 群組：先建立空的紀錄，各管理員再分別輸入自己的分數 ---------- */
+// 上方「進行中的群組」：還沒有人輸入的群組，以及最近 2 天內的紀錄
+function renderGroups() {
+  const el = $("#groups");
+  if (!el) return;
+  const since = new Date(Date.now() - 2 * 864e5).toLocaleDateString("sv-SE");
+  const list = allSessions.filter((s) => !hasScores(s) || s.date >= since);
+  el.hidden = !list.length;
+  el.innerHTML = list.length ? `<div class="grp-title">進行中的群組</div>` + list.map((s) => {
+    const names = Object.keys(s.scores).filter((n) => valid(s.scores[n]).length);
+    return `<div class="grp">
+      <span class="grp-date">${esc(s.date.slice(5).split("-").map(Number).join("/"))}</span>${modeTag(s.mode)}
+      <span class="grp-place">${esc(s.note) || '<span class="muted">—</span>'}</span>
+      <span class="grp-who">${names.length ? `已輸入 ${names.length} 人：${names.map(esc).join("、")}` : '<span class="muted">還沒有人輸入</span>'}</span>
+      <span class="grp-act"><button type="button" class="primary" data-gentry="${esc(keyOf(s))}">輸入我的分數</button><button type="button" data-gedit="${esc(keyOf(s))}">編輯全部</button></span>
+    </div>`;
+  }).join("") : "";
+  const find = (k) => allSessions.find((s) => keyOf(s) === k);
+  el.querySelectorAll("[data-gentry]").forEach((b) => b.onclick = () => { const s = find(b.dataset.gentry); if (s) openEntry(s); });
+  el.querySelectorAll("[data-gedit]").forEach((b) => b.onclick = () => { const s = find(b.dataset.gedit); if (s) openEditor(s); });
+}
+
+// 「輸入我的分數」：只寫入一位選手，不會蓋掉其他管理員同時輸入的分數
+let enSession = null, enRow = null, enGames = 3;
+const ME_KEY = "bowling-me";
+function openEntry(s) {
+  enSession = { date: s.date, mode: s.mode };
+  $("#enTitle").textContent = "輸入分數";
+  $("#enSub").innerHTML = `${esc(s.date)} ${modeTag(s.mode)} ${esc(s.note || "")}`;
+  $("#enError").textContent = "";
+  const me = localStorage.getItem(ME_KEY) || "";
+  loadEntryPlayer(me);
+  $("#entry").showModal();
+}
+const enCur = () => allSessions.find((x) => x.date === enSession.date && x.mode === enSession.mode);
+function loadEntryPlayer(name) {
+  const s = enCur();
+  const a = (s && s.scores[name]) || [];
+  enRow = { name, isNew: false, scores: a.map((v) => (v == null ? "" : String(v))), frames: [...((s && s.frames[name]) || [])] };
+  const b = s?.bonus[name] ?? (name ? lastBonus(name) : "");
+  $("#enBonus").value = b === "" || b == null ? "" : String(b);
+  enGames = Math.max(3, enRow.scores.length, enRow.frames.length);
+  $("#enRemove").hidden = !(s && name && name in s.scores);
+  drawEntry();
+}
+function drawEntry() {
+  const s = enCur();
+  const list = knownPlayers();
+  const isNew = enRow.isNew || (enRow.name && !list.includes(enRow.name));
+  const has = new Set(s ? Object.keys(s.scores).filter((n) => valid(s.scores[n]).length) : []);
+  $("#enPick").innerHTML = `<select id="enSel">
+      <option value="" ${!enRow.name && !isNew ? "selected" : ""} disabled>選擇選手…</option>
+      ${list.map((n) => `<option value="${esc(n)}" ${!isNew && n === enRow.name ? "selected" : ""}>${esc(n)}${has.has(n) ? "（已輸入）" : ""}</option>`).join("")}
+      <option value="${NEW_PLAYER}" ${isNew ? "selected" : ""}>＋ 新增選手…</option>
+    </select>
+    <input id="enName" value="${esc(isNew ? enRow.name : "")}" placeholder="輸入新選手姓名" ${isNew ? "" : "hidden"}>`;
+  $("#enBonusRow").hidden = enSession.mode !== "league";
+  $("#enGames").innerHTML = Array.from({ length: enGames }, (_, gi) => {
+    const hf = !!enRow.frames?.[gi];
+    return `<div class="en-g"><span class="en-l">第 ${gi + 1} 局</span>
+      <input class="score${hf ? " has-fr" : ""}" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next" data-g="${gi}" value="${esc(enRow.scores[gi] ?? "")}" placeholder="分數" ${hf ? 'readonly title="分數由 10 格紀錄計算"' : ""}>
+      <button type="button" class="fr-open${hf ? " on" : ""}" data-g="${gi}">${hf ? "✓ 10 格" : "10 格"}</button></div>`;
+  }).join("");
+  $("#enSel").onchange = () => {
+    const v = $("#enSel").value;
+    if (v === NEW_PLAYER) { enRow.isNew = true; enRow.name = ""; $("#enName").hidden = false; $("#enName").focus(); $("#enRemove").hidden = true; }
+    else loadEntryPlayer(v);
+  };
+  $("#enName").oninput = () => enRow.name = $("#enName").value;
+  const g = $("#enGames");
+  g.querySelectorAll("input.score").forEach((i) => {
+    i.oninput = () => {
+      enRow.scores[i.dataset.g] = i.value.trim();
+      i.classList.toggle("invalid", Number.isNaN(parseScore(i.value.trim())));
+      if (/^\d{3}$/.test(i.value.trim()) && +i.value <= 300) g.querySelector(`input.score[data-g="${+i.dataset.g + 1}"]`)?.focus();
+    };
+    if (i.classList.contains("has-fr")) i.onclick = () => openFrameEditor(-1, +i.dataset.g, enRow, drawEntry);
+  });
+  g.querySelectorAll(".fr-open").forEach((b) => b.onclick = () => {
+    if (!enRow.name.trim()) { $("#enError").textContent = "請先選擇選手。"; return; }
+    openFrameEditor(-1, +b.dataset.g, enRow, drawEntry);
+  });
+}
+$("#enAddGame").onclick = () => { enGames++; drawEntry(); };
+$("#enRmGame").onclick = () => {
+  if (enGames <= 1) return;
+  const gi = enGames - 1;
+  if (((enRow.scores[gi] ?? "") !== "" || enRow.frames?.[gi]) && !confirm(`第 ${enGames} 局已有分數，確定移除？`)) return;
+  enGames--; enRow.scores.length = Math.min(enRow.scores.length, enGames); enRow.frames.length = Math.min(enRow.frames.length, enGames);
+  drawEntry();
+};
+$("#enCancel").onclick = () => $("#entry").close();
+
+// 只更新一位選手：優先用資料庫函式（同時有人儲存也不會互相覆蓋），沒有時改為讀取最新資料後再寫回
+async function savePlayer(key, name, scores, frames, bonus) {
+  if (!sb || !isEditor) { alert("請先以管理員身分登入。"); return false; }
+  document.body.classList.add("busy");
+  try {
+    let { error } = await sb.rpc("set_player_scores", { p_date: key.date, p_mode: key.mode, p_name: name, p_scores: scores, p_frames: frames, p_bonus: bonus });
+    if (error && (error.code === "PGRST202" || /set_player_scores/.test(error.message || ""))) {
+      const { data: row, error: e1 } = await sb.from("sessions").select("*").eq("date", key.date).eq("mode", key.mode).maybeSingle();
+      if (e1) throw e1;
+      if (!row) throw new Error("找不到這個群組，可能已被刪除。");
+      const sc = { ...row.scores }, bo = { ...row.bonus }, fr = { ...(row.frames || {}) };
+      if (scores) sc[name] = scores; else delete sc[name];
+      if (bonus) bo[name] = bonus; else delete bo[name];
+      if (frames) fr[name] = frames; else delete fr[name];
+      const upd = { scores: sc, bonus: bo };
+      if ("frames" in row) upd.frames = fr;
+      else if (frames) throw new Error("資料庫還沒有 10 格紀錄欄位，請先在 Supabase 執行 migrate-008-frames.sql。");
+      ({ error } = await sb.from("sessions").update(upd).eq("date", key.date).eq("mode", key.mode));
+    }
+    if (error) throw error;
+    await fetchRemote();
+    return true;
+  } catch (e) {
+    console.error(e);
+    alert("儲存失敗：" + (e.message || e));
+    return false;
+  } finally {
+    document.body.classList.remove("busy");
+  }
+}
+$("#entryForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const err = (m) => { $("#enError").textContent = m; };
+  const name = enRow.name.trim();
+  if (!name) return err("請選擇選手。");
+  const arr = Array.from({ length: enGames }, (_, i) => parseScore((enRow.scores[i] ?? "").trim()));
+  if (arr.some((v) => Number.isNaN(v))) return err("有不正確的分數（須為 0–300 的整數）。");
+  const fa = Array.from({ length: enGames }, (_, i) => enRow.frames?.[i] || null);
+  fa.forEach((g, i) => { if (g) arr[i] = bowlGame(g.r).total; });
+  while (arr.length && arr[arr.length - 1] === null) arr.pop();
+  if (!arr.length) return err("至少要輸入一局分數；要刪掉這位選手的分數請按「移除」。");
+  fa.length = arr.length;
+  let bonus = null;
+  if (enSession.mode === "league") {
+    const b = parseBonus($("#enBonus").value);
+    if (Number.isNaN(b)) return err("加分不正確（須為 0–300 的整數）。");
+    bonus = b || null;
+  }
+  if (await savePlayer(enSession, name, arr, fa.some(Boolean) ? fa : null, bonus)) {
+    localStorage.setItem(ME_KEY, name);
+    $("#entry").close();
+  }
+};
+$("#enRemove").onclick = async () => {
+  const name = enRow.name.trim();
+  if (!name || !confirm(`確定移除「${name}」在這天的分數？`)) return;
+  if (await savePlayer(enSession, name, null, null, null)) $("#entry").close();
 };
 
 /* ---------- 選手管理（改名） ---------- */
