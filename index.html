@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600;700&family=Noto+Sans+TC:wght@300;400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261206f">
+<link rel="stylesheet" href="style.css?v=20261207a">
 </head>
 <body>
 <div id="pageLoader" class="page-loader" role="status" aria-label="載入中"><div class="spinner"></div><p>載入中…</p></div>
@@ -77,7 +77,7 @@
       </div>
       <fieldset class="mode-pick">
         <legend>類型</legend>
-        <label><input type="radio" name="edMode" value="league"> 週賽</label>
+        <label><input type="radio" name="edMode" value="league"> 競賽</label>
         <label><input type="radio" name="edMode" value="personal"> 練習</label>
       </fieldset>
       <div class="grow place-field">
@@ -88,13 +88,25 @@
         </div>
       </div>
     </div>
+    <div class="row fmt-row" id="edFmtRow" hidden>
+      <label class="fmt-size">競賽人數
+        <select id="edSize">
+          <option value="">請選擇…</option>
+          <option value="2">2 人</option><option value="3">3 人</option><option value="4">4 人</option>
+          <option value="5">5 人（階梯賽）</option>
+          <option value="6">6 人</option><option value="7">7 人</option><option value="8">8 人</option>
+        </select>
+      </label>
+      <span id="edFmtNote" class="hint"></span>
+    </div>
+    <div id="edSeeds" class="seeds" hidden></div>
     <div class="table-wrap full-only"><table id="edGrid" class="grid"></table></div>
     <div class="row full-only">
       <button type="button" id="edAddPlayer">＋ 選手</button>
       <button type="button" id="edAddGame">＋ 一局</button>
       <button type="button" id="edRemoveGame">－ 一局</button>
     </div>
-    <p class="hint full-only">分數範圍 0–300，沒打的局留空即可。週賽的「加分」只用於該場排名（每局加上加分），不計入均分、總分等統計。</p>
+    <p class="hint full-only">分數範圍 0–300，沒打的局留空即可。競賽的「加分」只用於該場排名（每局加上加分），不計入均分、總分等統計。</p>
     <div class="videos full-only">
       <div class="videos-title">每局影片與圖片 <span class="hint">選填：影片貼上 YouTube 等網址；圖片可上傳計分板照片等（會自動壓縮）</span></div>
       <div id="edVideos" class="videos-grid"></div>
@@ -235,7 +247,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>/* 主要 CDN 偶爾載入失敗時，改用備用來源，否則會變成看不到登入、只顯示舊的備份資料 */
 if (!window.supabase) document.write('<script src="https://unpkg.com/@supabase/supabase-js@2"><\/script>');</script>
-<script src="config.js?v=20261206f"></script>
-<script src="app.js?v=20261206f"></script>
+<script src="config.js?v=20261207a"></script>
+<script src="app.js?v=20261207a"></script>
 </body>
 </html>

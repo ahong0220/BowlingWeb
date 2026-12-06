@@ -3,8 +3,8 @@
 let allSessions = [];             // 所有紀錄 [{ date, mode, note, scores: { 選手: [分數|null, ...] } }]
 let data = { sessions: [] };      // 目前模式篩選後的紀錄（畫面統計都用這個）
 
-// 模式：league = 週賽、personal = 練習、all = 全部
-const MODES = { league: "週賽", personal: "練習", all: "全部" };
+// 模式：league = 競賽、personal = 練習、all = 全部
+const MODES = { league: "競賽", personal: "練習", all: "全部" };
 const urlMode = new URLSearchParams(location.search).get("mode");
 let viewMode = MODES[urlMode] ? urlMode : (MODES[localStorage.getItem("bowling-mode")] ? localStorage.getItem("bowling-mode") : "all");
 // 每筆紀錄的識別：資料庫有 id（migrate-011 之後）就用 id，否則用「日期|類型」
@@ -173,6 +173,7 @@ function normalize(d) {
       note: String(s.note || ""),
       // 群組是否還在進行中；資料庫還沒有 is_open 欄位時為 null
       isOpen: "is_open" in s ? !!s.is_open : (typeof s.isOpen === "boolean" ? s.isOpen : null),
+      format: cleanFormat(s.format),
       videos: (Array.isArray(s.videos) ? s.videos : []).map((u) => (u ? safeUrl(u) : null)),
       images: (Array.isArray(s.images) ? s.images : []).map((u) => (u ? safeUrl(u) : null)),
       bonus: Object.fromEntries(Object.entries(s.bonus || {}).filter(([, v]) => Number.isFinite(Number(v)) && Number(v) !== 0).map(([k, v]) => [k, Math.round(Number(v))])),
@@ -195,19 +196,22 @@ async function persist(upserts = [], deletes = []) {
   document.body.classList.add("busy");
   try {
     if (upserts.length) {
-      let rows = upserts.map((x) => ({ ...(hasIds ? { id: x.id || newId() } : {}), date: x.date, mode: x.mode, note: x.note, scores: x.scores, bonus: x.mode === "league" ? (x.bonus || {}) : {}, videos: x.videos || [], images: x.images || [], frames: x.frames || {}, is_open: !!x.isOpen }));
+      let rows = upserts.map((x) => ({ ...(hasIds ? { id: x.id || newId() } : {}), date: x.date, mode: x.mode, note: x.note, scores: x.scores, bonus: x.mode === "league" ? (x.bonus || {}) : {}, videos: x.videos || [], images: x.images || [], frames: x.frames || {}, is_open: !!x.isOpen, format: x.mode === "league" ? (x.format || {}) : {} }));
       const onConflict = hasIds ? "id" : "date,mode";
       let { error } = await sb.from("sessions").upsert(rows, { onConflict });
-      // 資料庫還沒有 is_open 欄位（尚未執行 migrate-010）：不帶這個欄位再存一次
-      if (error && /is_open/.test(error.message || "")) {
-        if (rows.some((x) => x.is_open)) throw new Error("資料庫還沒有群組欄位，請先在 Supabase 執行 migrate-010-group-open.sql。");
-        rows = rows.map(({ is_open, ...x }) => x);
+      // 資料庫還沒有某個新欄位（尚未執行對應的 migrate）：這次沒用到就不帶這個欄位再存一次，有用到就提示要執行哪個檔案
+      const OPTIONAL = {
+        is_open: ["migrate-010-group-open.sql", (x) => x.is_open],
+        frames: ["migrate-008-frames.sql", (x) => Object.keys(x.frames).length],
+        format: ["migrate-012-league-format.sql", (x) => Object.keys(x.format).length],
+      };
+      for (let k = 0; error && k < 3; k++) {
+        const msg = error.message || "";
+        const col = Object.keys(OPTIONAL).find((c) => msg.includes(`'${c}'`) || msg.includes(`"${c}"`));
+        if (!col) break;
+        if (rows.some(OPTIONAL[col][1])) throw new Error(`資料庫還沒有需要的欄位，請先在 Supabase 執行 ${OPTIONAL[col][0]}。`);
+        rows = rows.map(({ [col]: _drop, ...x }) => x);
         ({ error } = await sb.from("sessions").upsert(rows, { onConflict }));
-      }
-      // 資料庫還沒有 frames 欄位（尚未執行 migrate-008）：沒有 10 格資料時照常儲存
-      if (error && /frames/.test(error.message || "")) {
-        if (rows.some((x) => Object.keys(x.frames).length)) throw new Error("資料庫還沒有 10 格紀錄欄位，請先在 Supabase 執行 migrate-008-frames.sql。");
-        ({ error } = await sb.from("sessions").upsert(rows.map(({ frames, ...x }) => x), { onConflict }));
       }
       if (error) throw error;
     }
@@ -307,11 +311,81 @@ function renderModeTabs() {
   });
   document.querySelectorAll(".mode-name").forEach((el) => el.textContent = MODES[viewMode]);
 }
-// 週賽加分：只用於該場週賽的排名（加分後總分 = 實際總分 + 加分 × 局數），不計入任何統計
+// 競賽加分：只用於該場競賽的排名（加分後總分 = 實際總分 + 加分 × 局數），不計入任何統計
 const bonusOf = (s, n) => (s.mode === "league" ? s.bonus[n] || 0 : 0);
-// 選手最近一次週賽的加分（新增紀錄時自動帶入）
-// 某場紀錄的名次：週賽依加分後總分，練習依均分；回傳 Map(選手 → { place, people, hcp })
-// 週賽排名：先比加分後總分，同分再比最高一局、第二高一局……（皆含加分）；全部相同才並列
+
+/* ---------- 競賽賽制 ----------
+   format = { size: 競賽人數, type: "ladder5"（五人階梯賽）或 ""（依加分後總分排名）, seeds: [排名一, …, 排名五] } */
+function cleanFormat(f) {
+  if (!f || typeof f !== "object") return {};
+  const size = Number.isInteger(+f.size) && +f.size >= 2 && +f.size <= 12 ? +f.size : null;
+  if (!size) return {};
+  const seeds = Array.isArray(f.seeds) ? f.seeds.map((n) => String(n || "")) : [];
+  return f.type === "ladder5" && size === 5 && seeds.length === 5 && new Set(seeds).size === 5 && seeds.every(Boolean)
+    ? { size, type: "ladder5", seeds } : { size, type: "", seeds: [] };
+}
+const isLadder = (s) => s.mode === "league" && s.format?.type === "ladder5";
+const LADDER_PLAN = ["AB", "AB", "C", "AB", "AB", "C"];   // 共 6 局
+// 五人階梯賽：
+//   G1、G2、G4、G5：A 組＝第 1、2 位捉對；B 組＝第 3–5 位三人比
+//   G3、G6：第 1、5 位輪空；B 組＝第 2–4 位三人比
+//   每局依勝負重排位置，G6 結束後的位置就是最終排名。比的是加分後的分數；同分時位置較前的一方勝。
+function ladder5(s) {
+  const val = (n, g) => { const v = s.scores[n]?.[g]; return typeof v === "number" ? v + bonusOf(s, n) : null; };
+  let pos = [...s.format.seeds];
+  const games = [];
+  const play = (idx, g) => {   // 依分數排出名次（勝者在前）；有人還沒有分數時為 null
+    const list = idx.map((i) => ({ n: pos[i], i, v: val(pos[i], g) }));
+    if (list.some((x) => x.v == null)) return null;
+    return [...list].sort((a, b) => b.v - a.v || a.i - b.i).map((x) => x.n);
+  };
+  for (let g = 0; g < LADDER_PLAN.length; g++) {
+    const ab = LADDER_PLAN[g] === "AB";
+    const A = ab ? [0, 1] : [], B = ab ? [2, 3, 4] : [1, 2, 3], bye = ab ? [] : [0, 4];
+    const ra = ab ? play(A, g) : [], rb = play(B, g);
+    const rec = { pos: [...pos], A, B, bye, ra, rb, done: !!(ra && rb) };
+    games.push(rec);
+    if (!rec.done) return { games, final: null };
+    if (!ab) pos = [pos[0], ...rb, pos[4]];
+    else if (LADDER_PLAN[g + 1] === "C") pos = [ra[0], ra[1], ...rb];
+    else pos = [ra[0], rb[0], ra[1], rb[1], rb[2]];
+  }
+  return { games, final: pos };
+}
+// 新競賽的預設排名：上一次五人競賽結束的排名；還沒有任何結果時，用 2026-12-01 的均分排名
+const LADDER_START = "2026-12-01";
+function defaultSeeds(date, exclude) {
+  for (const s of allSessions) {   // 由新到舊
+    if (keyOf(s) === exclude || s.date > date || !isLadder(s)) continue;
+    const L = ladder5(s);
+    if (L.final) return L.final;
+  }
+  const g = new Map();
+  allSessions.filter((s) => s.date === LADDER_START).forEach((s) => Object.entries(s.scores).forEach(([n, a]) => g.set(n, (g.get(n) || []).concat(valid(a)))));
+  const list = [...g].filter(([, a]) => a.length).sort((x, y) => sum(y[1]) / y[1].length - sum(x[1]) / x[1].length).map(([n]) => n);
+  while (list.length < 5) list.push("");
+  return list.slice(0, 5);
+}
+// 每日紀錄上方的賽程表（列＝位置、欄＝G1–G6，與賽制圖相同的排法）
+function ladderHtml(s) {
+  const L = ladder5(s);
+  const cell = (rec, i, g) => {
+    if (!rec) return `<td class="lc-none">—</td>`;
+    const n = rec.pos[i], v = s.scores[n]?.[g], b = bonusOf(s, n);
+    const inA = rec.A.includes(i), inB = rec.B.includes(i);
+    const cls = inA ? "m-a" : inB ? "m-b" : "m-bye";
+    const win = rec.done && ((inA && rec.ra[0] === n) || (inB && rec.rb[0] === n));
+    const lose = rec.done && ((inA && rec.ra[1] === n) || (inB && rec.rb[2] === n));
+    const sc = inA || inB ? (typeof v === "number" ? `${v}${b ? `<small>+${b}</small>` : ""}` : "…") : "輪空";
+    return `<td class="${cls}${win ? " win" : ""}${lose ? " lose" : ""}"><span class="ln">${esc(n)}</span><span class="ls">${sc}</span></td>`;
+  };
+  const rows = [0, 1, 2, 3, 4].map((i) => `<tr><th>${i + 1}</th>${LADDER_PLAN.map((_, g) => cell(L.games[g], i, g)).join("")}<td class="l-final">${L.final ? `${medal(i)} ${plink(L.final[i])}` : '<span class="muted">—</span>'}</td></tr>`).join("");
+  return `<div class="ladder-box"><div class="ladder-title">五人階梯賽 <span class="hint">綠＝捉對、紅＝三人組、灰＝輪空；▲ 勝者、▼ 敗者；比加分後分數，同分時位置較前者勝</span></div>
+    <div class="table-wrap"><table class="ladder stick1"><thead><tr><th>位置</th>${LADDER_PLAN.map((_, g) => `<th>G${g + 1}</th>`).join("")}<th>排名</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+}
+// 選手最近一次競賽的加分（新增紀錄時自動帶入）
+// 某場紀錄的名次：競賽依加分後總分，練習依均分；回傳 Map(選手 → { place, people, hcp })
+// 競賽排名：先比加分後總分，同分再比最高一局、第二高一局……（皆含加分）；全部相同才並列
 // 練習紀錄：依均分排名
 function rankKey(s, n) {
   const g = valid(s.scores[n]);
@@ -330,6 +404,14 @@ function cmpKey(a, b) {  // 由大到小；局數較少的一方缺少的局視�
 function placesOf(s) {
   const rows = Object.entries(s.scores).filter(([, a]) => valid(a).length).map(([n]) => ({ n, key: rankKey(s, n) }));
   rows.sort((p, q) => cmpKey(p.key, q.key));
+  // 五人階梯賽打完：名次依賽制
+  const L = isLadder(s) ? ladder5(s) : null;
+  if (L?.final) {
+    const res = new Map();
+    const rest = rows.filter((r) => !L.final.includes(r.n));
+    [...L.final, ...rest.map((r) => r.n)].forEach((n, i) => res.set(n, { place: i + 1, people: L.final.length + rest.length, order: i }));
+    return res;
+  }
   const res = new Map();
   rows.forEach((r, i) => {
     const place = i > 0 && cmpKey(rows[i - 1].key, r.key) === 0 ? res.get(rows[i - 1].n).place : i + 1;
@@ -644,7 +726,7 @@ function monthHtml(m, list, avgOf, olderMonths) {
     <div class="table-wrap month-rank">${table}</div>
     <details class="recs" data-month="${m}" ${openMonths.has(m) ? "open" : ""}>
       <summary class="recs-head"><span class="mchev" aria-hidden="true"></span><h3>本月打球紀錄</h3><span class="p-sub">${list.length} 次</span></summary>
-      <p class="color-key"><span><span class="game-high">■</span> 該局最高分</span><span><span class="day-high">■</span> 當日最高分</span>${list.some(({ s }) => s.videos.some(Boolean)) ? `<span><span class="vid demo">▶ 第 N 局</span> 點一下觀看該局影片</span>` : ""}${list.some(({ s }) => s.images.some(Boolean)) ? `<span><span class="img-btn demo">${IMG_ICON}</span> 點一下查看該局圖片</span>` : ""}${list.some(({ s }) => Object.keys(s.frames).length) ? `<span><span class="fr-score demo">190</span> 點分數查看該局 10 格紀錄</span>` : ""}${list.some(({ s }) => s.mode === "league" && Object.keys(s.bonus).length) ? `<span><span class="bonus">+N</span> 週賽加分（只用於該場排名，不計入統計）</span>` : ""}</p>
+      <p class="color-key"><span><span class="game-high">■</span> 該局最高分</span><span><span class="day-high">■</span> 當日最高分</span>${list.some(({ s }) => s.videos.some(Boolean)) ? `<span><span class="vid demo">▶ 第 N 局</span> 點一下觀看該局影片</span>` : ""}${list.some(({ s }) => s.images.some(Boolean)) ? `<span><span class="img-btn demo">${IMG_ICON}</span> 點一下查看該局圖片</span>` : ""}${list.some(({ s }) => Object.keys(s.frames).length) ? `<span><span class="fr-score demo">190</span> 點分數查看該局 10 格紀錄</span>` : ""}${list.some(({ s }) => s.mode === "league" && Object.keys(s.bonus).length) ? `<span><span class="bonus">+N</span> 競賽加分（只用於該場排名，不計入統計）</span>` : ""}</p>
       ${list.map(({ s, idx }) => sessionHtml(s, idx)).join("")}
     </details>
     </details>
@@ -696,7 +778,8 @@ function sessionHtml(s, idx) {
   const key = keyOf(s);
   return `<details class="session" data-day="${esc(key)}" ${openDays.has(key) ? "open" : ""}>
     <summary class="session-head"><span class="chev" aria-hidden="true"></span><h3><span class="d-full">${esc(s.date)}</span><span class="d-short">${esc(s.date.slice(5).split("-").map(Number).join("/"))}</span></h3><span class="sh-tag">${modeTag(s.mode)}</span><span class="sh-place">${esc(s.note) || '<span class="muted">—</span>'}</span><span class="sh-num">${rows.length} 人</span><span class="sh-num">${Math.max(0, ...rows.map((r) => valid(r.a).length))} 局</span><span class="sh-edit"><button type="button" class="edit-only" data-edit="${idx}">編輯</button></span></summary>
-    ${league ? '<p class="session-note" title="同分時依序比較最高一局、第二高一局……（皆含加分）">依加分後總分排名，同分比最高局</p>' : ""}
+    ${isLadder(s) ? ladderHtml(s) + (ladder5(s).final ? "" : '<p class="session-note">賽制還沒打完，下表名次暫依加分後總分</p>')
+      : league ? '<p class="session-note" title="同分時依序比較最高一局、第二高一局……（皆含加分）">依加分後總分排名，同分比最高局</p>' : ""}
     <div class="table-wrap"><table class="${league ? "league-table stick2" : "stick1"}"><thead>${head}</thead><tbody>${body}</tbody>${foot}</table></div></details>`;
 }
 
@@ -1303,6 +1386,8 @@ function openEditor(idx = -1, finish = false) {
   $("#edKindRow").hidden = !!s;
   if (s) {
     $("#editorTitle").textContent = `編輯 ${s.date}`;
+    edSize = s.format?.size ? String(s.format.size) : "";
+    edSeeds = isLadder(s) ? [...s.format.seeds] : defaultSeeds(s.date, keyOf(s));
     $("#edDate").value = s.date;
     syncDateText();
     setEdMode(s.mode);
@@ -1315,6 +1400,8 @@ function openEditor(idx = -1, finish = false) {
     $("#edDelete").hidden = false;
   } else {
     $("#editorTitle").textContent = "新增紀錄";
+    edSize = "";
+    edSeeds = defaultSeeds(new Date().toLocaleDateString("sv-SE"));
     $("#edDate").value = new Date().toLocaleDateString("sv-SE");
     syncDateText();
     setEdMode(viewMode === "personal" ? "personal" : "league");
@@ -1328,6 +1415,7 @@ function openEditor(idx = -1, finish = false) {
     $("#edDelete").hidden = true;
   }
   drawGrid();
+  syncFormat();
   syncBonusCol();
   // 對話框打開時會自動聚焦第一個欄位（日期），手機上會直接跳出日期選擇器；
   // 編輯既有紀錄時先暫時停用日期欄，避免自動跳出。
@@ -1355,12 +1443,57 @@ document.querySelectorAll('input[name="edKind"]').forEach((r) => r.onchange = sy
 
 function setEdMode(m) { document.querySelectorAll('input[name="edMode"]').forEach((r) => r.checked = r.value === m); }
 const getEdMode = () => document.querySelector('input[name="edMode"]:checked')?.value || "league";
-// 加分欄只在週賽顯示
+// 加分欄只在競賽顯示
 function syncBonusCol() {
   $("#edGrid").classList.toggle("no-bonus", getEdMode() !== "league");
   edRows.forEach((_, ri) => updateRowAvg(ri));
 }
-document.querySelectorAll('input[name="edMode"]').forEach((r) => r.onchange = syncBonusCol);
+document.querySelectorAll('input[name="edMode"]').forEach((r) => r.onchange = () => { syncFormat(); syncBonusCol(); });
+
+// 競賽：先選人數；五人時使用階梯賽制，排名一～五決定選手順序
+let edSize = "", edSeeds = [], edLadder = false;
+function syncFormat() {
+  const league = getEdMode() === "league";
+  $("#edFmtRow").hidden = !league;
+  edLadder = league && +edSize === 5;
+  $("#edSize").value = String(edSize);
+  const isNew = !editingSession;
+  $("#editor").classList.toggle("need-size", league && isNew && !edSize);
+  $("#edFmtNote").textContent = !league ? "" : !edSize ? (isNew ? "請先選擇競賽人數" : "")
+    : edLadder ? "五人階梯賽（共 6 局）：排名一～五預設為上次競賽結束的排名，可以調整"
+    : "這個人數還沒有賽制，依加分後總分排名";
+  $("#edAddPlayer").hidden = edLadder;
+  drawSeeds();
+  if (edLadder) {
+    syncLadderRows();
+    edGames = Math.max(edGames, LADDER_PLAN.length);
+  }
+  if ($("#editor").open || edLadder) drawGrid();
+}
+function syncLadderRows() {
+  edRows = edSeeds.map((n) => edRows.find((r) => r.name && r.name === n) || { name: n, bonus: n ? String(lastBonus(n)) : "", scores: [], frames: [] });
+}
+function drawSeeds() {
+  const box = $("#edSeeds");
+  box.hidden = !edLadder;
+  if (!edLadder) { box.innerHTML = ""; return; }
+  const list = [...new Set([...edSeeds.filter(Boolean), ...knownPlayers()])];
+  box.innerHTML = `<div class="seeds-title">排名（上次競賽結束的排名）</div><div class="seeds-grid">` + edSeeds.map((n, i) => `<label class="seed">
+      <span class="seed-no">${i + 1}</span>
+      <select data-seed="${i}"><option value="" ${n ? "" : "selected"} disabled>選擇選手…</option>${list.map((p) => `<option value="${esc(p)}" ${p === n ? "selected" : ""}>${esc(p)}</option>`).join("")}</select>
+    </label>`).join("") + `</div>`;
+  box.querySelectorAll("select[data-seed]").forEach((sel) => sel.onchange = () => {
+    const i = +sel.dataset.seed, v = sel.value, j = edSeeds.indexOf(v);
+    if (j >= 0 && j !== i) edSeeds[j] = edSeeds[i];   // 選了已在別的排名的選手：兩人交換
+    edSeeds[i] = v;
+    syncFormat();
+  });
+}
+$("#edSize").onchange = () => {
+  edSize = $("#edSize").value;
+  if (+edSize === 5 && edSeeds.filter(Boolean).length < 5) edSeeds = defaultSeeds($("#edDate").value || "9999", editingSession && keyOf(editingSession));
+  syncFormat();
+};
 
 /* 選手下拉選單：列出已建立的選手（最近出席的排前面），可選「＋ 新增選手」輸入新名字 */
 const NEW_PLAYER = "__new_player__";
@@ -1385,14 +1518,14 @@ function playerPicker(r, ri) {
 
 function drawGrid() {
   const t = $("#edGrid");
-  t.innerHTML = `<thead><tr><th>選手</th><th class="bonus-col" title="週賽每一局都會加上這個分數">加分</th>${Array.from({ length: edGames }, (_, i) => `<th>第 ${i + 1} 局</th>`).join("")}<th>均分</th><th></th></tr></thead><tbody>` +
+  t.innerHTML = `<thead><tr><th>選手</th><th class="bonus-col" title="競賽每一局都會加上這個分數">加分</th>${Array.from({ length: edGames }, (_, i) => `<th>第 ${i + 1} 局</th>`).join("")}<th>均分</th><th></th></tr></thead><tbody>` +
     edRows.map((r, ri) => `<tr>
-      <td class="nm">${playerPicker(r, ri)}</td>
+      <td class="nm">${edLadder ? `<span class="seed-name"><span class="seed-no">${ri + 1}</span>${esc(r.name || "（未選）")}</span>` : playerPicker(r, ri)}</td>
       <td class="bonus-col" data-l="加分"><input class="bonus-in" inputmode="numeric" data-r="${ri}" value="${esc(r.bonus ?? "")}" placeholder="0" enterkeyhint="next"></td>
       ${Array.from({ length: edGames }, (_, gi) => { const hf = !!r.frames?.[gi]; return `<td class="sc" data-l="第 ${gi + 1} 局"><div class="sc-wrap"><input class="score${hf ? " has-fr" : ""}" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next" data-r="${ri}" data-g="${gi}" value="${esc(r.scores[gi] ?? "")}" ${hf ? `readonly placeholder="${frDoneG(r.frames[gi]) ? "" : "未打完"}" title="分數由 10 格紀錄計算；點「10 格」修改"` : ""}><button type="button" class="fr-open${hf ? " on" : ""}" data-r="${ri}" data-g="${gi}" title="輸入這一局的 10 格紀錄">${frLabel(r.frames?.[gi])}</button></div></td>`; }).join("")}
       <td class="avg" data-r="${ri}" data-l="均分"></td>
-      <td class="rmc"><button type="button" class="rm" data-rm="${ri}" title="移除">✕</button></td></tr>`).join("") + "</tbody>";
-  // 選好選手後，若加分是空的，自動帶入他上次週賽的加分
+      <td class="rmc">${edLadder ? "" : `<button type="button" class="rm" data-rm="${ri}" title="移除">✕</button>`}</td></tr>`).join("") + "</tbody>";
+  // 選好選手後，若加分是空的，自動帶入他上次競賽的加分
   const fillBonus = (ri) => {
     const r = edRows[ri], b = lastBonus(r.name.trim());
     if (!r.bonus && b !== "") { r.bonus = String(b); t.querySelector(`input.bonus-in[data-r="${ri}"]`).value = r.bonus; updateRowAvg(ri); }
@@ -1522,10 +1655,13 @@ $("#editorForm").onsubmit = async (e) => {
   if (!date) return err("請選擇日期。");
   const scores = {}, bonus = {}, frames = {};
   const mode = getEdMode();
+  if (mode === "league" && !editingSession && !edSize) return err("請先選擇競賽人數。");
+  if (edLadder && (edSeeds.some((n) => !n) || new Set(edSeeds).size !== 5)) return err("五人階梯賽需要選好排名一～五的 5 位不同選手。");
+  const format = mode === "league" && edSize ? cleanFormat({ size: +edSize, type: edLadder ? "ladder5" : "", seeds: edLadder ? edSeeds : [] }) : {};
   if (!editingSession && getEdKind() === "group") {
     const ex = !hasIds && allSessions.find((s) => s.date === date && s.mode === mode);
     if (ex) return err(`${date} 已經有「${MODES[mode]}」的紀錄了。要在同一天建立多筆，請先在 Supabase 執行 migrate-011-multi-sessions.sql。`);
-    const g = { id: hasIds ? newId() : null, date, mode, note: getPlace(), scores: {}, bonus: {}, videos: [], images: [], frames: {}, isOpen: true };
+    const g = { id: hasIds ? newId() : null, date, mode, note: getPlace(), scores: {}, bonus: {}, videos: [], images: [], frames: {}, isOpen: true, format };
     await ensurePlace(g.note);
     if (await persist([g])) {
       edSaved = true;
@@ -1574,7 +1710,7 @@ $("#editorForm").onsubmit = async (e) => {
   const images = Array.from({ length: edGames }, (_, i) => safeUrl(edImages[i] || "") || null);
   while (images.length && images[images.length - 1] === null) images.pop();
   if (edFinish && !confirm("確定完成這個群組？完成後會從「進行中的群組」移除，之後仍可在每日紀錄中編輯。")) return;
-  const session = { id: old?.id || (hasIds ? newId() : null), date, mode, note: getPlace(), scores, bonus, videos, images, frames, isOpen: edFinish ? false : !!old?.isOpen };
+  const session = { format, id: old?.id || (hasIds ? newId() : null), date, mode, note: getPlace(), scores, bonus, videos, images, frames, isOpen: edFinish ? false : !!old?.isOpen };
   // 編輯時改了日期或類型：新資料寫入後，刪掉舊的那筆
   const deletes = old && keyOf(old) !== keyOf(session) ? [old.id ? { id: old.id } : { date: old.date, mode: old.mode }] : [];
   await ensurePlace(session.note);
@@ -1599,7 +1735,7 @@ function renderGroups() {
   el.innerHTML = list.length ? `<div class="grp-title">進行中的群組</div>` + list.map((s) => {
     const names = [...new Set([...Object.keys(s.scores), ...Object.keys(s.frames)])].filter((n) => valid(s.scores[n] || []).length || (s.frames[n] || []).some(Boolean));
     return `<div class="grp">
-      <span class="grp-date">${esc(s.date.slice(5).split("-").map(Number).join("/"))}</span>${modeTag(s.mode)}
+      <span class="grp-date">${esc(s.date.slice(5).split("-").map(Number).join("/"))}</span>${modeTag(s.mode)}${s.mode === "league" && s.format?.size ? `<span class="grp-fmt">${s.format.size} 人${isLadder(s) ? "階梯賽" : ""}</span>` : ""}
       <span class="grp-place">${esc(s.note) || '<span class="muted">—</span>'}</span>
       <span class="grp-who">${names.length ? `已輸入 ${names.length} 人：${names.map(esc).join("、")}` : '<span class="muted">還沒有人輸入</span>'}</span>
       <span class="grp-act"><button type="button" class="primary" data-gentry="${esc(keyOf(s))}">輸入我的分數</button><button type="button" data-gedit="${esc(keyOf(s))}">編輯全部／完成</button></span>
@@ -1625,23 +1761,25 @@ function openEntry(s) {
 const enCur = () => allSessions.find((x) => keyOf(x) === enSession.key);
 function loadEntryPlayer(name) {
   const s = enCur();
+  if (s && isLadder(s) && name && !s.format.seeds.includes(name)) name = "";
   const a = (s && s.scores[name]) || [];
   enRow = { name, isNew: false, scores: a.map((v) => (v == null ? "" : String(v))), frames: [...((s && s.frames[name]) || [])] };
   const b = s?.bonus[name] ?? (name ? lastBonus(name) : "");
   $("#enBonus").value = b === "" || b == null ? "" : String(b);
-  enGames = Math.max(3, enRow.scores.length, enRow.frames.length);
+  enGames = Math.max(s && isLadder(s) ? LADDER_PLAN.length : 3, enRow.scores.length, enRow.frames.length);
   $("#enRemove").hidden = !(s && name && name in s.scores);
   drawEntry();
 }
 function drawEntry() {
   const s = enCur();
-  const list = knownPlayers();
-  const isNew = enRow.isNew || (enRow.name && !list.includes(enRow.name));
+  const ladder = s && isLadder(s);
+  const list = ladder ? s.format.seeds : knownPlayers();   // 五人階梯賽只能選這 5 位
+  const isNew = !ladder && (enRow.isNew || (enRow.name && !list.includes(enRow.name)));
   const has = new Set(s ? Object.keys(s.scores).filter((n) => valid(s.scores[n]).length) : []);
   $("#enPick").innerHTML = `<select id="enSel">
       <option value="" ${!enRow.name && !isNew ? "selected" : ""} disabled>選擇選手…</option>
       ${list.map((n) => `<option value="${esc(n)}" ${!isNew && n === enRow.name ? "selected" : ""}>${esc(n)}${has.has(n) ? "（已輸入）" : ""}</option>`).join("")}
-      <option value="${NEW_PLAYER}" ${isNew ? "selected" : ""}>＋ 新增選手…</option>
+      ${ladder ? "" : `<option value="${NEW_PLAYER}" ${isNew ? "selected" : ""}>＋ 新增選手…</option>`}
     </select>
     <input id="enName" value="${esc(isNew ? enRow.name : "")}" placeholder="輸入新選手姓名" ${isNew ? "" : "hidden"}>`;
   $("#enBonusRow").hidden = enSession.mode !== "league";
@@ -1830,13 +1968,14 @@ $("#playersForm").onsubmit = async (e) => {
   if (merged && !confirm("有選手會被合併成同一人，確定嗎？")) return;
   // 只更新有出現被改名選手的日期
   const affected = allSessions
-    .filter((s) => Object.keys(s.scores).some((n) => map[n] && map[n] !== n) || placeMap[s.note.trim()])
+    .filter((s) => [...Object.keys(s.scores), ...(s.format?.seeds || [])].some((n) => map[n] && map[n] !== n) || placeMap[s.note.trim()])
     .map((s) => ({
       ...s,
       note: placeMap[s.note.trim()] ?? s.note,
       scores: Object.fromEntries(Object.entries(s.scores).map(([n, a]) => [map[n] ?? n, a])),
       bonus: Object.fromEntries(Object.entries(s.bonus).map(([n, b]) => [map[n] ?? n, b])),
       frames: Object.fromEntries(Object.entries(s.frames).map(([n, f]) => [map[n] ?? n, f])),
+      format: s.format?.seeds?.length ? { ...s.format, seeds: s.format.seeds.map((n) => map[n] ?? n) } : s.format,
     }));
   if (placeAdd.length || placeDel.length) {
     document.body.classList.add("busy");

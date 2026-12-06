@@ -780,3 +780,41 @@ button.reload:active svg { transform: rotate(180deg); transition: transform .2s;
 .stick1 :is(th, td):first-child, .stick2 :is(th, td):nth-child(2) { box-shadow: inset -1px 0 0 var(--line); }
 .stick1 tbody tr:hover > :first-child, .stick2 tbody tr:hover > :nth-child(-n+2) { background-color: var(--stick-hover); }
 @media (max-width: 600px) { .table-wrap { --rk-w: 38px; } }
+
+/* ---------- 競賽賽制 ---------- */
+#editor.need-size .full-only { display: none !important; }
+.fmt-row { align-items: center; gap: 12px; }
+.fmt-row[hidden], .seeds[hidden] { display: none !important; }
+.fmt-size { flex-direction: row !important; align-items: center; gap: 10px !important; }
+.fmt-size select { min-width: 150px; }
+.seeds { margin: 6px 0 12px; }
+.seeds-title { font-size: .85rem; color: var(--muted); margin-bottom: 6px; }
+.seeds-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; }
+.seed { flex-direction: row !important; align-items: center; gap: 6px !important; }
+.seed select { flex: 1; min-width: 0; }
+.seed-no { display: inline-flex; align-items: center; justify-content: center; width: 22px; height: 22px; flex: none; border-radius: 50%; background: var(--volt-soft); color: var(--volt); font: 600 .8rem var(--num); }
+.seed-name { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; }
+.grp-fmt { font-size: .75rem; color: var(--volt); border: 1px solid rgba(212,255,58,.35); border-radius: 999px; padding: 1px 8px; }
+.ladder-box { margin: 4px 0 14px; }
+.ladder-title { font-weight: 600; font-size: .95rem; margin: 6px 2px 8px; }
+.ladder-title .hint { font-weight: 400; font-size: .75rem; margin-left: 6px; }
+table.ladder th, table.ladder td { padding: 8px 10px; text-align: center; font-size: .85rem; }
+table.ladder td { min-width: 76px; }
+table.ladder tbody th { color: var(--faint); font: 500 .8rem var(--num); }
+table.ladder .ln { display: block; font-family: var(--zh); font-weight: 500; }
+table.ladder .ls { display: block; font-size: .78rem; color: var(--muted); }
+table.ladder .ls small { color: var(--faint); margin-left: 2px; }
+table.ladder td.m-a { background-color: rgba(212,255,58,.10); }
+table.ladder td.m-b { background-color: rgba(255,69,58,.12); }
+table.ladder td.m-bye { color: var(--faint); }
+table.ladder td.m-bye .ln { color: var(--muted); }
+table.ladder td.win .ln { color: var(--volt); }
+table.ladder td.win .ln::before { content: "▲ "; font-size: .65rem; }
+table.ladder td.lose .ln::before { content: "▼ "; font-size: .65rem; color: var(--red); }
+table.ladder td.l-final { text-align: left; white-space: nowrap; }
+table.ladder td.lc-none { color: var(--faint); }
+@media (max-width: 600px) {
+  .seeds-grid { grid-template-columns: 1fr; gap: 6px; }
+  table.ladder th, table.ladder td { padding: 6px 6px; font-size: .78rem; }
+  table.ladder td { min-width: 64px; }
+}
