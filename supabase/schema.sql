@@ -12,6 +12,7 @@ create table if not exists public.sessions (
   videos     jsonb not null default '[]'::jsonb check (jsonb_typeof(videos) = 'array'),   -- 每局影片連結 [第1局網址, 第2局網址, ...]
   images     jsonb not null default '[]'::jsonb check (jsonb_typeof(images) = 'array'),   -- 每局圖片網址（存在 Storage 的 photos）
   frames     jsonb not null default '{}'::jsonb check (jsonb_typeof(frames) = 'object'), -- 每局 10 格紀錄（見 migrate-008-frames.sql）
+  is_open    boolean not null default false,  -- 群組是否還在進行中（見 migrate-010-group-open.sql）
   updated_at timestamptz not null default now(),
   primary key (date, mode)
 );

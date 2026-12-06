@@ -771,3 +771,4 @@ button.reload:active svg { transform: rotate(180deg); transition: transform .2s;
   .sess-entry button { padding: 5px 12px; font-size: .78rem; }
 }
 @media (min-width: 601px) { .sess-entry { display: none !important; } }
+.kind-pick[hidden] { display: none !important; }

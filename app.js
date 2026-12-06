@@ -143,6 +143,8 @@ function normalize(d) {
       date: String(s.date || ""),
       mode: s.mode === "league" ? "league" : "personal",
       note: String(s.note || ""),
+      // 群組是否還在進行中；資料庫還沒有 is_open 欄位時為 null
+      isOpen: "is_open" in s ? !!s.is_open : (typeof s.isOpen === "boolean" ? s.isOpen : null),
       videos: (Array.isArray(s.videos) ? s.videos : []).map((u) => (u ? safeUrl(u) : null)),
       images: (Array.isArray(s.images) ? s.images : []).map((u) => (u ? safeUrl(u) : null)),
       bonus: Object.fromEntries(Object.entries(s.bonus || {}).filter(([, v]) => Number.isFinite(Number(v)) && Number(v) !== 0).map(([k, v]) => [k, Math.round(Number(v))])),
@@ -165,8 +167,13 @@ async function persist(upserts = [], deletes = []) {
   document.body.classList.add("busy");
   try {
     if (upserts.length) {
-      const rows = upserts.map((x) => ({ date: x.date, mode: x.mode, note: x.note, scores: x.scores, bonus: x.mode === "league" ? (x.bonus || {}) : {}, videos: x.videos || [], images: x.images || [], frames: x.frames || {} }));
+      let rows = upserts.map((x) => ({ date: x.date, mode: x.mode, note: x.note, scores: x.scores, bonus: x.mode === "league" ? (x.bonus || {}) : {}, videos: x.videos || [], images: x.images || [], frames: x.frames || {}, is_open: !!x.isOpen }));
       let { error } = await sb.from("sessions").upsert(rows, { onConflict: "date,mode" });
+      // 資料庫還沒有 is_open 欄位（尚未執行 migrate-010）：不帶這個欄位再存一次
+      if (error && /is_open/.test(error.message || "")) {
+        rows = rows.map(({ is_open, ...x }) => x);
+        ({ error } = await sb.from("sessions").upsert(rows, { onConflict: "date,mode" }));
+      }
       // 資料庫還沒有 frames 欄位（尚未執行 migrate-008）：沒有 10 格資料時照常儲存
       if (error && /frames/.test(error.message || "")) {
         if (rows.some((x) => Object.keys(x.frames).length)) throw new Error("資料庫還沒有 10 格紀錄欄位，請先在 Supabase 執行 migrate-008-frames.sql。");
@@ -1016,6 +1023,15 @@ function scoreFrames(fr) {
   const done = fr.every((_, f) => frameDone(fr, f));
   return { frames: out, done, total: done ? run : null, run };
 }
+// 依目前已輸入的球，剩下的每一球都打最好（全倒／補中）時可以拿到的最高分；還沒輸入任何一球時為 0
+function maxScore(fr) {
+  if (!fr.some((a) => a.length)) return 0;
+  const best = fr.map((a) => [...a]);
+  for (let f = 0; f < 10; f++) {
+    for (let st = ballState(best, f, best[f].length); st.ok; st = ballState(best, f, best[f].length)) best[f].push(st.left);
+  }
+  return scoreFrames(best).run;
+}
 // 10 格計分板；editable 時每一球都可以點，cur = 目前要輸入的那一球
 function boardFrames(fr, sp, cur = null, editable = false) {
   const sc = scoreFrames(fr);
@@ -1092,8 +1108,7 @@ function tidyFrame(f) {
 function drawFrameEditor() {
   const { fr, sp, cur } = frEdit, sc = scoreFrames(fr);
   $("#frBoard").innerHTML = boardFrames(fr, sp, cur, true);
-  $("#frTotal").innerHTML = sc.done ? `總分 <b>${sc.total}</b>`
-    : cur ? `第 ${cur.f + 1} 格第 ${cur.j + 1} 球・目前 <b>${sc.frames.filter((F) => F.cum != null).pop()?.cum ?? 0}</b>` : "";
+  $("#frTotal").innerHTML = `MAX <b>${maxScore(fr)}</b>`;
   const st = cur ? ballState(fr, cur.f, cur.j) : { ok: false };
   const tgt = splitTarget();
   document.querySelectorAll("#frPad [data-k]").forEach((btn) => {
@@ -1224,9 +1239,11 @@ $("#frameView").addEventListener("click", (e) => { if (e.target.id === "frameVie
 let edRows = [], edGames = 3, edVideos = [], edImages = [];
 let edUploaded = [], edSaved = false; // 這次編輯上傳過的圖片；沒儲存就關掉時要刪掉
 
-function openEditor(idx = -1) {
+let edFinish = false;   // 從「進行中的群組」打開：按鈕為「完成」，存檔後結束群組
+function openEditor(idx = -1, finish = false) {
   const s = typeof idx === "object" ? idx : idx >= 0 ? data.sessions[idx] : null;
   editingSession = s;
+  edFinish = !!(s && finish);
   edUploaded = []; edSaved = false;
   $("#edError").textContent = "";
   setEdKind("full");
@@ -1279,7 +1296,7 @@ function setEdKind(k) {
 function syncEdKind() {
   const g = getEdKind() === "group";
   $("#editor").classList.toggle("kind-group", g);
-  $("#edSubmit").textContent = g ? "建立群組" : "儲存";
+  $("#edSubmit").textContent = g ? "建立群組" : edFinish ? "完成" : "儲存";
 }
 document.querySelectorAll('input[name="edKind"]').forEach((r) => r.onchange = syncEdKind);
 
@@ -1455,7 +1472,7 @@ $("#editorForm").onsubmit = async (e) => {
   if (!editingSession && getEdKind() === "group") {
     const ex = allSessions.find((s) => s.date === date && s.mode === mode);
     if (ex) return err(`${date} 已經有「${MODES[mode]}」的紀錄了，請到上方「進行中的群組」或該日紀錄輸入分數。`);
-    const g = { date, mode, note: getPlace(), scores: {}, bonus: {}, videos: [], images: [], frames: {} };
+    const g = { date, mode, note: getPlace(), scores: {}, bonus: {}, videos: [], images: [], frames: {}, isOpen: true };
     await ensurePlace(g.note);
     if (await persist([g])) {
       edSaved = true;
@@ -1501,7 +1518,8 @@ $("#editorForm").onsubmit = async (e) => {
   if ($("#edVideos .img-up.loading")) return err("圖片還在上傳中，請稍候再儲存。");
   const images = Array.from({ length: edGames }, (_, i) => safeUrl(edImages[i] || "") || null);
   while (images.length && images[images.length - 1] === null) images.pop();
-  const session = { date, mode, note: getPlace(), scores, bonus, videos, images, frames };
+  if (edFinish && !confirm("確定完成這個群組？完成後會從「進行中的群組」移除，之後仍可在每日紀錄中編輯。")) return;
+  const session = { date, mode, note: getPlace(), scores, bonus, videos, images, frames, isOpen: edFinish ? false : !!old?.isOpen };
   // 編輯時改了日期或類型：新資料寫入後，刪掉舊的那筆
   const deletes = old && keyOf(old) !== keyOf(session) ? [{ date: old.date, mode: old.mode }] : [];
   await ensurePlace(session.note);
@@ -1516,12 +1534,12 @@ $("#editorForm").onsubmit = async (e) => {
 };
 
 /* ---------- 群組：先建立空的紀錄，各管理員再分別輸入自己的分數 ---------- */
-// 上方「進行中的群組」：還沒有人輸入的群組，以及今天的紀錄（過去的紀錄改從該日紀錄的「我的分數」輸入）
+// 上方「進行中的群組」：建立後還沒按「完成」的群組（資料庫還沒有 is_open 欄位時，只顯示還沒有人輸入的群組）
+const isOpenGroup = (s) => s.isOpen === true || (s.isOpen === null && !hasScores(s));
 function renderGroups() {
   const el = $("#groups");
   if (!el) return;
-  const today = new Date().toLocaleDateString("sv-SE");
-  const list = allSessions.filter((s) => !hasScores(s) || s.date === today);
+  const list = allSessions.filter(isOpenGroup);
   el.hidden = !list.length;
   el.innerHTML = list.length ? `<div class="grp-title">進行中的群組</div>` + list.map((s) => {
     const names = Object.keys(s.scores).filter((n) => valid(s.scores[n]).length);
@@ -1529,12 +1547,12 @@ function renderGroups() {
       <span class="grp-date">${esc(s.date.slice(5).split("-").map(Number).join("/"))}</span>${modeTag(s.mode)}
       <span class="grp-place">${esc(s.note) || '<span class="muted">—</span>'}</span>
       <span class="grp-who">${names.length ? `已輸入 ${names.length} 人：${names.map(esc).join("、")}` : '<span class="muted">還沒有人輸入</span>'}</span>
-      <span class="grp-act"><button type="button" class="primary" data-gentry="${esc(keyOf(s))}">輸入我的分數</button><button type="button" data-gedit="${esc(keyOf(s))}">編輯全部</button></span>
+      <span class="grp-act"><button type="button" class="primary" data-gentry="${esc(keyOf(s))}">輸入我的分數</button><button type="button" data-gedit="${esc(keyOf(s))}">編輯全部／完成</button></span>
     </div>`;
   }).join("") : "";
   const find = (k) => allSessions.find((s) => keyOf(s) === k);
   el.querySelectorAll("[data-gentry]").forEach((b) => b.onclick = () => { const s = find(b.dataset.gentry); if (s) openEntry(s); });
-  el.querySelectorAll("[data-gedit]").forEach((b) => b.onclick = () => { const s = find(b.dataset.gedit); if (s) openEditor(s); });
+  el.querySelectorAll("[data-gedit]").forEach((b) => b.onclick = () => { const s = find(b.dataset.gedit); if (s) openEditor(s, true); });
 }
 
 // 「輸入我的分數」：只寫入一位選手，不會蓋掉其他管理員同時輸入的分數
