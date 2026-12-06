@@ -42,7 +42,11 @@ async function load() {
   if (sb) {
     // 官方建議：不要在 onAuthStateChange 回呼裡直接 await 其他 Supabase 呼叫
     sb.auth.onAuthStateChange((_event, session) => { setTimeout(() => setUser(session?.user ?? null), 0); });
-    const { data: { session } } = await sb.auth.getSession();
+    // 重新整理時，讀取登入狀態偶爾會卡住或出錯（例如同時開了好幾個分頁）；
+    // 不讓它擋住資料載入，登入狀態之後會由 onAuthStateChange 再補上。
+    let session = null;
+    try { ({ data: { session } } = await withTimeout(sb.auth.getSession(), 6000)); }
+    catch (e) { console.error("讀取登入狀態失敗", e); }
     await setUser(session?.user ?? null);
     await fetchRemote();
     startLive();
@@ -51,6 +55,10 @@ async function load() {
   }
   routeHash();
   hideLoader();
+}
+// 超過時間就放棄等待（避免某個請求卡住整個頁面）
+function withTimeout(p, ms) {
+  return Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error("逾時")), ms))]);
 }
 function hideLoader() {
   const el = $("#pageLoader");
@@ -98,18 +106,23 @@ setInterval(() => { if (sb && !document.hidden) fetchRemote(); }, 60000);
 let fetchSeq = 0, sweptOnce = false, lastSig = "";
 async function fetchRemote() {
   const seq = ++fetchSeq;
-  const { data: rows, error } = await sb.from("sessions").select("*").order("date", { ascending: false });
+  let rows, error;
+  try { ({ data: rows, error } = await withTimeout(sb.from("sessions").select("*").order("date", { ascending: false }), 12000)); }
+  catch (e) { error = e; }
   if (seq !== fetchSeq) return;   // 已有較新的讀取，丟掉舊結果避免畫面被蓋回舊資料
   if (error) {
     console.error(error);
     if (online) return;   // 已有線上資料時，偶發的讀取失敗就保留目前畫面
-    await loadBackup();
-    notice("暫時讀不到線上資料庫，目前顯示的是備份資料（data.json）。");
+    if (!allSessions.length) await loadBackup();
+    notice("暫時讀不到線上資料庫，正在重新連線…（目前顯示的可能是較舊的備份資料）");
+    clearTimeout(refreshTimer);
+    refreshTimer = setTimeout(() => fetchRemote(), 3000);   // 幾秒後自動再試，不用等 60 秒
+    return;
     return;
   }
   online = true;
   allSessions = normalize({ sessions: rows }).sessions;
-  const pl = await sb.from("places").select("name,created_at");
+  const pl = await sb.from("places").select("name,created_at").then((r) => r, (e) => ({ error: e }));
   if (seq !== fetchSeq) return;
   placeList = pl.error ? null : pl.data;
   notice("");
@@ -201,9 +214,18 @@ async function persist(upserts = [], deletes = []) {
 async function setUser(u) {
   user = u;
   isEditor = false;
+  let checkFailed = false;
   if (u && sb) {
-    const { data: rows } = await sb.from("editors").select("user_id").eq("user_id", u.id);
-    isEditor = !!rows?.length;
+    try {
+      const { data: rows, error } = await withTimeout(sb.from("editors").select("user_id").eq("user_id", u.id), 8000);
+      if (error) throw error;
+      isEditor = !!rows?.length;
+    } catch (e) {
+      console.error("讀取編輯權限失敗", e);
+      checkFailed = true;
+      setTimeout(() => { if (user?.id === u.id) setUser(u); }, 3000);   // 稍後再試
+
+    }
   }
   document.body.classList.toggle("view-mode", !isEditor);
   if (isEditor && online && !sweptOnce) { sweptOnce = true; sweepQuiet(); }   // 登入後順便清理用不到的圖片
@@ -211,7 +233,7 @@ async function setUser(u) {
   $("#btnLogout").hidden = !u;
   $("#btnPass").hidden = !u;
   // 不顯示管理員信箱；只在登入的帳號沒有編輯權限時提示
-  $("#whoami").textContent = u && !isEditor ? "此帳號沒有編輯權限" : "";
+  $("#whoami").textContent = checkFailed ? "正在確認管理員權限…" : u && !isEditor ? "此帳號沒有編輯權限" : "";
 }
 
 if (sb) {
@@ -530,7 +552,6 @@ function renderMonths() {
   el.innerHTML = keys.map((m, i) => monthHtml(m, groups.get(m), avgOf, keys.slice(i + 1))).join("");
   // 編輯按鈕在可折疊的標題列裡，按下時不要同時展開／收合
   el.querySelectorAll("[data-edit]").forEach((b) => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openEditor(+b.dataset.edit); });
-  el.querySelectorAll("[data-entry]").forEach((b) => b.onclick = (e) => { e.preventDefault(); e.stopPropagation(); openEntry(data.sessions[+b.dataset.entry]); });
   el.querySelectorAll("details[data-month]").forEach((d) => d.ontoggle = () => {
     d.open ? openMonths.add(d.dataset.month) : openMonths.delete(d.dataset.month);
   });
@@ -656,8 +677,7 @@ function sessionHtml(s, idx) {
   const foot = `<tfoot><tr>${league ? "<td></td>" : ""}<td>各局均分</td>${league ? "<td></td>" : ""}${gameAvgs}<td>${sum(dayAll)}</td><td>${fmt(sum(dayAll) / dayAll.length)}</td>${hasFr ? `<td>${pctCell(dayRates.strikeRate)}</td><td>${pctCell(dayRates.spareRate)}</td><td>${pctCell(dayRates.splitRate)}</td>` : ""}${league ? "<td></td>" : ""}</tr></tfoot>`;
   const key = `${s.date}|${s.mode}`;
   return `<details class="session" data-day="${esc(key)}" ${openDays.has(key) ? "open" : ""}>
-    <summary class="session-head"><span class="chev" aria-hidden="true"></span><h3><span class="d-full">${esc(s.date)}</span><span class="d-short">${esc(s.date.slice(5).split("-").map(Number).join("/"))}</span></h3><span class="sh-tag">${modeTag(s.mode)}</span><span class="sh-place">${esc(s.note) || '<span class="muted">—</span>'}</span><span class="sh-num">${rows.length} 人</span><span class="sh-num">${Math.max(0, ...rows.map((r) => valid(r.a).length))} 局</span><span class="sh-edit"><button type="button" class="edit-only sh-entry" data-entry="${idx}" title="只輸入或修改一位選手的分數">我的分數</button><button type="button" class="edit-only" data-edit="${idx}">編輯</button></span></summary>
-    <div class="sess-entry edit-only"><button type="button" data-entry="${idx}">＋ 輸入我的分數</button></div>
+    <summary class="session-head"><span class="chev" aria-hidden="true"></span><h3><span class="d-full">${esc(s.date)}</span><span class="d-short">${esc(s.date.slice(5).split("-").map(Number).join("/"))}</span></h3><span class="sh-tag">${modeTag(s.mode)}</span><span class="sh-place">${esc(s.note) || '<span class="muted">—</span>'}</span><span class="sh-num">${rows.length} 人</span><span class="sh-num">${Math.max(0, ...rows.map((r) => valid(r.a).length))} 局</span><span class="sh-edit"><button type="button" class="edit-only" data-edit="${idx}">編輯</button></span></summary>
     ${league ? '<p class="session-note" title="同分時依序比較最高一局、第二高一局……（皆含加分）">依加分後總分排名，同分比最高局</p>' : ""}
     <div class="table-wrap"><table class="${league ? "league-table" : ""}"><thead>${head}</thead><tbody>${body}</tbody>${foot}</table></div></details>`;
 }

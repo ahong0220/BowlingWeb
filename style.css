@@ -766,9 +766,5 @@ button.reload:active svg { transform: rotate(180deg); transition: transform .2s;
   .grp-act button { flex: 1; }
   .en-l { width: 48px; }
   .session-head .sh-edit { gap: 4px; }
-  .session-head .sh-entry { display: none !important; }
-  .sess-entry { display: flex; justify-content: flex-end; margin: 2px 0 8px; }
-  .sess-entry button { padding: 5px 12px; font-size: .78rem; }
 }
-@media (min-width: 601px) { .sess-entry { display: none !important; } }
 .kind-pick[hidden] { display: none !important; }
