@@ -818,3 +818,11 @@ table.ladder td.lc-none { color: var(--faint); }
   table.ladder th, table.ladder td { padding: 6px 6px; font-size: .78rem; }
   table.ladder td { min-width: 64px; }
 }
+
+/* 競賽加賽 */
+.tie-note { margin: 0 2px 10px; padding: 8px 12px; border: 1px solid rgba(255,159,10,.4); background: rgba(255,159,10,.08); border-radius: 12px; font-size: .85rem; display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.tie-note button { padding: 5px 12px; font-size: .8rem; }
+table.ladder .ls small.tb { display: block; color: var(--orange); margin: 1px 0 0; }
+.tie-dialog { width: min(440px, 94vw); }
+.tie-grid th, .tie-grid td { padding: 8px 10px; text-align: center; }
+.tie-grid input { width: 70px; text-align: center; font: 500 1.05rem var(--num); }

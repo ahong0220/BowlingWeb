@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600;700&family=Noto+Sans+TC:wght@300;400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261207a">
+<link rel="stylesheet" href="style.css?v=20261207b">
 </head>
 <body>
 <div id="pageLoader" class="page-loader" role="status" aria-label="載入中"><div class="spinner"></div><p>載入中…</p></div>
@@ -223,6 +223,21 @@
   <div id="tvBody"></div>
 </dialog>
 
+<dialog id="tieDlg" class="small-dialog tie-dialog">
+  <form method="dialog" id="tieForm">
+    <h2 id="tieTitle">加賽</h2>
+    <p class="hint">同分的選手各打一球，倒瓶多者勝；仍同分就再加賽一球，直到分出勝負。三人同分時，分出勝負的人不用再打，只填還同分的人。</p>
+    <div class="table-wrap"><table id="tieGrid" class="tie-grid"></table></div>
+    <div class="row"><button type="button" id="tieAdd">＋ 再加賽一球</button></div>
+    <p id="tieError" class="error"></p>
+    <div class="row end">
+      <span class="grow"></span>
+      <button type="button" id="tieCancel">取消</button>
+      <button type="submit" class="primary">儲存</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="imgView" class="img-dialog">
   <div class="img-top"><span id="imgTitle"></span><button type="button" id="imgClose">✕ 關閉</button></div>
   <img id="imgShow" alt="">
@@ -247,7 +262,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>/* 主要 CDN 偶爾載入失敗時，改用備用來源，否則會變成看不到登入、只顯示舊的備份資料 */
 if (!window.supabase) document.write('<script src="https://unpkg.com/@supabase/supabase-js@2"><\/script>');</script>
-<script src="config.js?v=20261207a"></script>
-<script src="app.js?v=20261207a"></script>
+<script src="config.js?v=20261207b"></script>
+<script src="app.js?v=20261207b"></script>
 </body>
 </html>

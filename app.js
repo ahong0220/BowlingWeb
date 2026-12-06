@@ -315,35 +315,72 @@ function renderModeTabs() {
 const bonusOf = (s, n) => (s.mode === "league" ? s.bonus[n] || 0 : 0);
 
 /* ---------- 競賽賽制 ----------
-   format = { size: 競賽人數, type: "ladder5"（五人階梯賽）或 ""（依加分後總分排名）, seeds: [排名一, …, 排名五] } */
+   format = { size: 競賽人數, type: "ladder5"（五人階梯賽）或 ""（依加分後總分排名）, seeds: [排名一, …, 排名五],
+              ties: { "第幾局(0–5)+組別(A/B)": { 選手: [第 1 球加賽瓶數, 第 2 球, …] } } } */
+function cleanTies(t) {
+  const ties = {};
+  if (!t || typeof t !== "object") return ties;
+  for (const [k, v] of Object.entries(t)) {
+    if (!/^[0-5][AB]$/.test(k) || !v || typeof v !== "object") continue;
+    const o = {};
+    for (const [n, a] of Object.entries(v)) {
+      const arr = (Array.isArray(a) ? a : []).map(Number);
+      if (arr.length && arr.every((x) => Number.isInteger(x) && x >= 0 && x <= 10)) o[n] = arr;
+    }
+    if (Object.keys(o).length) ties[k] = o;
+  }
+  return ties;
+}
 function cleanFormat(f) {
   if (!f || typeof f !== "object") return {};
   const size = Number.isInteger(+f.size) && +f.size >= 2 && +f.size <= 12 ? +f.size : null;
   if (!size) return {};
   const seeds = Array.isArray(f.seeds) ? f.seeds.map((n) => String(n || "")) : [];
   return f.type === "ladder5" && size === 5 && seeds.length === 5 && new Set(seeds).size === 5 && seeds.every(Boolean)
-    ? { size, type: "ladder5", seeds } : { size, type: "", seeds: [] };
+    ? { size, type: "ladder5", seeds, ties: cleanTies(f.ties) } : { size, type: "", seeds: [] };
 }
 const isLadder = (s) => s.mode === "league" && s.format?.type === "ladder5";
 const LADDER_PLAN = ["AB", "AB", "C", "AB", "AB", "C"];   // 共 6 局
 // 五人階梯賽：
 //   G1、G2、G4、G5：A 組＝第 1、2 位捉對；B 組＝第 3–5 位三人比
 //   G3、G6：第 1、5 位輪空；B 組＝第 2–4 位三人比
-//   每局依勝負重排位置，G6 結束後的位置就是最終排名。比的是加分後的分數；同分時位置較前的一方勝。
+//   每局依勝負重排位置，G6 結束後的位置就是最終排名。比的是加分後的分數；
+//   同分時同分的選手進行一球加賽（倒瓶多者勝），仍同分就再加賽一球，直到分出勝負。
 function ladder5(s) {
   const val = (n, g) => { const v = s.scores[n]?.[g]; return typeof v === "number" ? v + bonusOf(s, n) : null; };
   let pos = [...s.format.seeds];
   const games = [];
-  const play = (idx, g) => {   // 依分數排出名次（勝者在前）；有人還沒有分數時為 null
+  const ties = [];   // 需要加賽但還沒有結果的組別
+  // 依分數排出名次（勝者在前）；有人還沒有分數，或同分還沒加賽分出勝負時為 null
+  const play = (idx, g, grp) => {
     const list = idx.map((i) => ({ n: pos[i], i, v: val(pos[i], g) }));
     if (list.some((x) => x.v == null)) return null;
-    return [...list].sort((a, b) => b.v - a.v || a.i - b.i).map((x) => x.n);
+    const key = `${g}${grp}`, tb = s.format.ties?.[key] || {};
+    // 加賽：逐球比較，一方還沒有那一球的紀錄時為未分出勝負（null）
+    const cmpTb = (a, b) => {
+      const x = tb[a.n] || [], y = tb[b.n] || [];
+      for (let k = 0; ; k++) {
+        if (x[k] == null || y[k] == null) return null;
+        if (x[k] !== y[k]) return y[k] - x[k];
+      }
+    };
+    const sorted = [...list].sort((a, b) => b.v - a.v || cmpTb(a, b) || 0);
+    let open = null;
+    for (let k = 1; k < sorted.length; k++) {
+      const p = sorted[k - 1], q = sorted[k];
+      if (p.v === q.v && !(cmpTb(p, q) < 0)) {
+        open = open || new Set();
+        open.add(p.n); open.add(q.n);   // 只列出還沒分出先後的人
+      }
+    }
+    if (open) { ties.push({ key, g, grp, names: [...open] }); return null; }
+    return sorted.map((x) => x.n);
   };
   for (let g = 0; g < LADDER_PLAN.length; g++) {
     const ab = LADDER_PLAN[g] === "AB";
     const A = ab ? [0, 1] : [], B = ab ? [2, 3, 4] : [1, 2, 3], bye = ab ? [] : [0, 4];
-    const ra = ab ? play(A, g) : [], rb = play(B, g);
-    const rec = { pos: [...pos], A, B, bye, ra, rb, done: !!(ra && rb) };
+    const ra = ab ? play(A, g, "A") : [], rb = play(B, g, "B");
+    const rec = { pos: [...pos], A, B, bye, ra, rb, done: !!(ra && rb), ties: ties.filter((t) => t.g === g) };
     games.push(rec);
     if (!rec.done) return { games, final: null };
     if (!ab) pos = [pos[0], ...rb, pos[4]];
@@ -376,11 +413,15 @@ function ladderHtml(s) {
     const cls = inA ? "m-a" : inB ? "m-b" : "m-bye";
     const win = rec.done && ((inA && rec.ra[0] === n) || (inB && rec.rb[0] === n));
     const lose = rec.done && ((inA && rec.ra[1] === n) || (inB && rec.rb[2] === n));
-    const sc = inA || inB ? (typeof v === "number" ? `${v}${b ? `<small>+${b}</small>` : ""}` : "…") : "輪空";
+    const tb = (inA || inB) && s.format.ties?.[`${g}${inA ? "A" : "B"}`]?.[n];
+    const sc = inA || inB ? (typeof v === "number" ? `${v}${b ? `<small>+${b}</small>` : ""}${tb ? `<small class="tb">加賽 ${tb.join("/")}</small>` : ""}` : "…") : "輪空";
     return `<td class="${cls}${win ? " win" : ""}${lose ? " lose" : ""}"><span class="ln">${esc(n)}</span><span class="ls">${sc}</span></td>`;
   };
   const rows = [0, 1, 2, 3, 4].map((i) => `<tr><th>${i + 1}</th>${LADDER_PLAN.map((_, g) => cell(L.games[g], i, g)).join("")}<td class="l-final">${L.final ? `${medal(i)} ${plink(L.final[i])}` : '<span class="muted">—</span>'}</td></tr>`).join("");
-  return `<div class="ladder-box"><div class="ladder-title">五人階梯賽 <span class="hint">綠＝捉對、紅＝三人組、灰＝輪空；▲ 勝者、▼ 敗者；比加分後分數，同分時位置較前者勝</span></div>
+  const last = L.games[L.games.length - 1];
+  const tieNote = (last?.ties || []).map((t) => `<div class="tie-note">⚠ G${t.g + 1} ${t.grp === "A" ? "捉對" : "三人組"}同分：${t.names.map(esc).join("、")}，需要一球加賽
+    <button type="button" class="edit-only" data-tie="${esc(keyOf(s))}" data-tie-key="${t.key}" data-tie-names="${esc(JSON.stringify(t.names))}">輸入加賽結果</button></div>`).join("");
+  return `<div class="ladder-box"><div class="ladder-title">五人階梯賽 <span class="hint">綠＝捉對、紅＝三人組、灰＝輪空；▲ 勝者、▼ 敗者；比加分後分數，同分時一球加賽</span></div>${tieNote}
     <div class="table-wrap"><table class="ladder stick1"><thead><tr><th>位置</th>${LADDER_PLAN.map((_, g) => `<th>G${g + 1}</th>`).join("")}<th>排名</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 // 選手最近一次競賽的加分（新增紀錄時自動帶入）
@@ -1657,7 +1698,7 @@ $("#editorForm").onsubmit = async (e) => {
   const mode = getEdMode();
   if (mode === "league" && !editingSession && !edSize) return err("請先選擇競賽人數。");
   if (edLadder && (edSeeds.some((n) => !n) || new Set(edSeeds).size !== 5)) return err("五人階梯賽需要選好排名一～五的 5 位不同選手。");
-  const format = mode === "league" && edSize ? cleanFormat({ size: +edSize, type: edLadder ? "ladder5" : "", seeds: edLadder ? edSeeds : [] }) : {};
+  const format = mode === "league" && edSize ? cleanFormat({ size: +edSize, type: edLadder ? "ladder5" : "", seeds: edLadder ? edSeeds : [], ties: editingSession?.format?.ties }) : {};
   if (!editingSession && getEdKind() === "group") {
     const ex = !hasIds && allSessions.find((s) => s.date === date && s.mode === mode);
     if (ex) return err(`${date} 已經有「${MODES[mode]}」的紀錄了。要在同一天建立多筆，請先在 Supabase 執行 migrate-011-multi-sessions.sql。`);
@@ -1723,6 +1764,73 @@ $("#editorForm").onsubmit = async (e) => {
     $("#editor").close();
   }
 };
+
+/* ---------- 競賽加賽：同分的選手各打一球，倒瓶多者勝；仍同分就再加賽一球 ---------- */
+let tieS = null, tieKey = "", tieNames = [], tieRounds = [];
+function openTie(s, key, names) {
+  tieS = s; tieKey = key; tieNames = names;
+  const old = s.format.ties?.[key] || {};
+  const n = Math.max(1, ...names.map((x) => (old[x] || []).length));
+  tieRounds = Array.from({ length: n }, (_, r) => Object.fromEntries(names.map((x) => [x, old[x]?.[r] != null ? String(old[x][r]) : ""])));
+  $("#tieTitle").textContent = `G${+key[0] + 1} ${key[1] === "A" ? "捉對" : "三人組"}加賽`;
+  $("#tieError").textContent = "";
+  drawTie();
+  $("#tieDlg").showModal();
+}
+function drawTie() {
+  $("#tieGrid").innerHTML = `<thead><tr><th></th>${tieNames.map((n) => `<th>${esc(n)}</th>`).join("")}</tr></thead><tbody>` +
+    tieRounds.map((r, ri) => `<tr><th>第 ${ri + 1} 球</th>${tieNames.map((n) => `<td><input class="tie-in" inputmode="numeric" data-r="${ri}" data-n="${esc(n)}" value="${esc(r[n])}" placeholder="瓶數"></td>`).join("")}</tr>`).join("") + "</tbody>";
+  $("#tieGrid").querySelectorAll(".tie-in").forEach((i) => i.oninput = () => tieRounds[i.dataset.r][i.dataset.n] = i.value.trim());
+}
+$("#tieAdd").onclick = () => { tieRounds.push(Object.fromEntries(tieNames.map((n) => [n, ""]))); drawTie(); };
+$("#tieCancel").onclick = () => $("#tieDlg").close();
+$("#tieForm").onsubmit = async (e) => {
+  e.preventDefault();
+  const err = (m) => { $("#tieError").textContent = m; };
+  const data = {};
+  for (const n of tieNames) {
+    const arr = tieRounds.map((r) => r[n]);
+    while (arr.length && arr[arr.length - 1] === "") arr.pop();
+    if (arr.some((v) => v === "" || !/^\d+$/.test(v) || +v > 10)) return err(`「${n}」的加賽瓶數不正確（每球 0–10，中間不能空著）。`);
+    if (arr.length) data[n] = arr.map(Number);
+  }
+  const format = { ...tieS.format, ties: { ...(tieS.format.ties || {}), [tieKey]: data } };
+  // 檢查是否已分出勝負；還沒有就提示再加賽一球（仍會先存下目前的結果）
+  const L = ladder5({ ...tieS, format });
+  const still = L.games.flatMap((g) => g.ties).some((t) => t.key === tieKey);
+  if (!(await saveFormat(tieS, format))) return;
+  if (still) {
+    tieS = allSessions.find((x) => keyOf(x) === keyOf(tieS)) || tieS;
+    if (tieRounds.every((r) => tieNames.some((n) => r[n] !== ""))) { tieRounds.push(Object.fromEntries(tieNames.map((n) => [n, ""]))); drawTie(); }
+    return err("已儲存，但還沒有分出勝負（或有人還沒填），請再加賽一球。");
+  }
+  $("#tieDlg").close();
+};
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-tie]");
+  if (!b) return;
+  e.preventDefault(); e.stopPropagation();
+  const s = allSessions.find((x) => keyOf(x) === b.dataset.tie);
+  if (s) openTie(s, b.dataset.tieKey, JSON.parse(b.dataset.tieNames));
+});
+// 只更新一筆紀錄的賽制欄位（不會動到分數）
+async function saveFormat(s, format) {
+  if (!sb || !isEditor) { alert("請先以管理員身分登入。"); return false; }
+  document.body.classList.add("busy");
+  try {
+    const q = sb.from("sessions").update({ format });
+    const { error } = await (s.id ? q.eq("id", s.id) : q.eq("date", s.date).eq("mode", s.mode));
+    if (error) throw error;
+    await fetchRemote();
+    return true;
+  } catch (e) {
+    console.error(e);
+    alert("儲存失敗：" + (e.message || e));
+    return false;
+  } finally {
+    document.body.classList.remove("busy");
+  }
+}
 
 /* ---------- 群組：先建立空的紀錄，各管理員再分別輸入自己的分數 ---------- */
 // 上方「進行中的群組」：建立後還沒按「完成」的群組（資料庫還沒有 is_open 欄位時，只顯示還沒有人輸入的群組）
@@ -1975,7 +2083,8 @@ $("#playersForm").onsubmit = async (e) => {
       scores: Object.fromEntries(Object.entries(s.scores).map(([n, a]) => [map[n] ?? n, a])),
       bonus: Object.fromEntries(Object.entries(s.bonus).map(([n, b]) => [map[n] ?? n, b])),
       frames: Object.fromEntries(Object.entries(s.frames).map(([n, f]) => [map[n] ?? n, f])),
-      format: s.format?.seeds?.length ? { ...s.format, seeds: s.format.seeds.map((n) => map[n] ?? n) } : s.format,
+      format: s.format?.seeds?.length ? { ...s.format, seeds: s.format.seeds.map((n) => map[n] ?? n),
+        ties: Object.fromEntries(Object.entries(s.format.ties || {}).map(([k, v]) => [k, Object.fromEntries(Object.entries(v).map(([n, a]) => [map[n] ?? n, a]))])) } : s.format,
     }));
   if (placeAdd.length || placeDel.length) {
     document.body.classList.add("busy");
