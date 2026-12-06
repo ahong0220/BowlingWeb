@@ -826,3 +826,13 @@ table.ladder .ls small.tb { display: block; color: var(--orange); margin: 1px 0 
 .tie-dialog { width: min(440px, 94vw); }
 .tie-grid th, .tie-grid td { padding: 8px 10px; text-align: center; }
 .tie-grid input { width: 70px; text-align: center; font: 500 1.05rem var(--num); }
+
+/* 群組畫面：階梯賽程表 */
+.grp-ladder { flex: 1 1 100%; margin-top: 6px; }
+.grp-ladder .ladder-box { margin: 0; }
+.grp-ladder .hint { margin: 6px 2px 0; font-size: .75rem; }
+.groups .table-wrap { --stick-bg: #151711; --stick-hover: #1a1d14; }
+table.ladder td.pick { cursor: pointer; }
+table.ladder td.pick:hover { outline: 1.5px solid var(--volt); outline-offset: -2px; }
+#edSaveOnly[hidden] { display: none; }
+.error .ok { color: var(--volt); }

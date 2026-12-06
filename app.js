@@ -404,7 +404,7 @@ function defaultSeeds(date, exclude) {
   return list.slice(0, 5);
 }
 // 每日紀錄上方的賽程表（列＝位置、欄＝G1–G6，與賽制圖相同的排法）
-function ladderHtml(s) {
+function ladderHtml(s, pick = false) {   // pick：群組畫面，點選手的格子可直接輸入他的分數
   const L = ladder5(s);
   const cell = (rec, i, g) => {
     if (!rec) return `<td class="lc-none">—</td>`;
@@ -415,7 +415,8 @@ function ladderHtml(s) {
     const lose = rec.done && ((inA && rec.ra[1] === n) || (inB && rec.rb[2] === n));
     const tb = (inA || inB) && s.format.ties?.[`${g}${inA ? "A" : "B"}`]?.[n];
     const sc = inA || inB ? (typeof v === "number" ? `${v}${b ? `<small>+${b}</small>` : ""}${tb ? `<small class="tb">加賽 ${tb.join("/")}</small>` : ""}` : "…") : "輪空";
-    return `<td class="${cls}${win ? " win" : ""}${lose ? " lose" : ""}"><span class="ln">${esc(n)}</span><span class="ls">${sc}</span></td>`;
+    const pk = pick ? ` data-gpick="${esc(keyOf(s))}" data-gpn="${esc(n)}" title="輸入 ${esc(n)} 的分數"` : "";
+    return `<td class="${cls}${win ? " win" : ""}${lose ? " lose" : ""}${pick ? " pick" : ""}"${pk}><span class="ln">${esc(n)}</span><span class="ls">${sc}</span></td>`;
   };
   const rows = [0, 1, 2, 3, 4].map((i) => `<tr><th>${i + 1}</th>${LADDER_PLAN.map((_, g) => cell(L.games[g], i, g)).join("")}<td class="l-final">${L.final ? `${medal(i)} ${plink(L.final[i])}` : '<span class="muted">—</span>'}</td></tr>`).join("");
   const last = L.games[L.games.length - 1];
@@ -1417,6 +1418,12 @@ let edRows = [], edGames = 3, edVideos = [], edImages = [];
 let edUploaded = [], edSaved = false; // 這次編輯上傳過的圖片；沒儲存就關掉時要刪掉
 
 let edFinish = false;   // 從「進行中的群組」打開：按鈕為「完成」，存檔後結束群組
+let edKeepOpen = false; // 按的是群組的「儲存」（存檔、不結束群組）
+$("#edSaveOnly").onclick = () => {
+  edKeepOpen = true;
+  const f = $("#editorForm");
+  if (f.requestSubmit) f.requestSubmit(); else f.dispatchEvent(new Event("submit", { cancelable: true }));
+};
 function openEditor(idx = -1, finish = false) {
   const s = typeof idx === "object" ? idx : idx >= 0 ? data.sessions[idx] : null;
   editingSession = s;
@@ -1479,6 +1486,7 @@ function syncEdKind() {
   const g = getEdKind() === "group";
   $("#editor").classList.toggle("kind-group", g);
   $("#edSubmit").textContent = g ? "建立群組" : edFinish ? "完成" : "儲存";
+  $("#edSaveOnly").hidden = !edFinish || g;
 }
 document.querySelectorAll('input[name="edKind"]').forEach((r) => r.onchange = syncEdKind);
 
@@ -1734,7 +1742,9 @@ $("#editorForm").onsubmit = async (e) => {
     }
   }
   if (!Object.keys(scores).length) return err("至少要輸入一位選手的分數。");
-  if (edFinish && Object.values(frames).some((a) => a.some((g) => g && !frDoneG(g)))
+  const keepOpen = edKeepOpen;   // 群組的「儲存」：存檔但不結束群組
+  edKeepOpen = false;
+  if (edFinish && !keepOpen && Object.values(frames).some((a) => a.some((g) => g && !frDoneG(g)))
     && !confirm("還有 10 格沒打完的局，這些局不會計分。仍要完成嗎？")) return;
   const old = editingSession;
   // 還不支援一天多筆時，同一天同類型只能一筆
@@ -1750,8 +1760,8 @@ $("#editorForm").onsubmit = async (e) => {
   if ($("#edVideos .img-up.loading")) return err("圖片還在上傳中，請稍候再儲存。");
   const images = Array.from({ length: edGames }, (_, i) => safeUrl(edImages[i] || "") || null);
   while (images.length && images[images.length - 1] === null) images.pop();
-  if (edFinish && !confirm("確定完成這個群組？完成後會從「進行中的群組」移除，之後仍可在每日紀錄中編輯。")) return;
-  const session = { format, id: old?.id || (hasIds ? newId() : null), date, mode, note: getPlace(), scores, bonus, videos, images, frames, isOpen: edFinish ? false : !!old?.isOpen };
+  if (edFinish && !keepOpen && !confirm("確定完成這個群組？完成後會從「進行中的群組」移除，之後仍可在每日紀錄中編輯。")) return;
+  const session = { format, id: old?.id || (hasIds ? newId() : null), date, mode, note: getPlace(), scores, bonus, videos, images, frames, isOpen: edFinish ? keepOpen : !!old?.isOpen };
   // 編輯時改了日期或類型：新資料寫入後，刪掉舊的那筆
   const deletes = old && keyOf(old) !== keyOf(session) ? [old.id ? { id: old.id } : { date: old.date, mode: old.mode }] : [];
   await ensurePlace(session.note);
@@ -1761,7 +1771,11 @@ $("#editorForm").onsubmit = async (e) => {
   if (await persist([session], deletes)) {
     edSaved = true;
     removePhotos(candidates);
-    $("#editor").close();
+    if (keepOpen) {   // 群組的「儲存」：留在編輯畫面，可以繼續輸入
+      editingSession = allSessions.find((s) => keyOf(s) === keyOf(session)) || session;
+      edUploaded = []; edSaved = false;
+      $("#edError").innerHTML = `<span class="ok">已儲存（${new Date().toLocaleTimeString("zh-TW", { hour: "2-digit", minute: "2-digit" })}），群組仍在進行中。</span>`;
+    } else $("#editor").close();
   }
 };
 
@@ -1847,11 +1861,18 @@ function renderGroups() {
       <span class="grp-place">${esc(s.note) || '<span class="muted">—</span>'}</span>
       <span class="grp-who">${names.length ? `已輸入 ${names.length} 人：${names.map(esc).join("、")}` : '<span class="muted">還沒有人輸入</span>'}</span>
       <span class="grp-act"><button type="button" class="primary" data-gentry="${esc(keyOf(s))}">輸入我的分數</button><button type="button" data-gedit="${esc(keyOf(s))}">編輯全部／完成</button></span>
+      ${isLadder(s) ? `<div class="grp-ladder">${ladderHtml(s, true)}<p class="hint">點賽程表上選手的格子，可以直接輸入他的分數。</p></div>` : ""}
     </div>`;
   }).join("") : "";
   const find = (k) => allSessions.find((s) => keyOf(s) === k);
   el.querySelectorAll("[data-gentry]").forEach((b) => b.onclick = () => { const s = find(b.dataset.gentry); if (s) openEntry(s); });
   el.querySelectorAll("[data-gedit]").forEach((b) => b.onclick = () => { const s = find(b.dataset.gedit); if (s) openEditor(s, true); });
+  el.querySelectorAll("[data-gpick]").forEach((c) => c.onclick = () => {
+    const s = find(c.dataset.gpick);
+    if (!s) return;
+    openEntry(s);
+    loadEntryPlayer(c.dataset.gpn);
+  });
 }
 
 // 「輸入我的分數」：只寫入一位選手，不會蓋掉其他管理員同時輸入的分數
