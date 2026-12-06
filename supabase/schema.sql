@@ -1,9 +1,10 @@
 -- 保齡球分數統計：Supabase 資料庫建置
 -- 在 Supabase 後台 → SQL Editor 貼上整份執行一次即可。
 
--- 每日紀錄：一天一種類型一列，scores 格式與 data.json 相同 { "選手": [分數或 null, ...] }
+-- 每筆打球紀錄：一天可以有多筆（週賽／練習各自可多筆），scores 格式與 data.json 相同 { "選手": [分數或 null, ...] }
 -- mode：league = 週賽、personal = 個人；同一天可同時有兩種紀錄
 create table if not exists public.sessions (
+  id         uuid not null default gen_random_uuid() primary key,  -- 每筆紀錄的編號（一天可以有多筆，見 migrate-011）
   date       date not null,
   mode       text not null default 'personal' check (mode in ('league', 'personal')),
   note       text not null default '',
@@ -13,9 +14,10 @@ create table if not exists public.sessions (
   images     jsonb not null default '[]'::jsonb check (jsonb_typeof(images) = 'array'),   -- 每局圖片網址（存在 Storage 的 photos）
   frames     jsonb not null default '{}'::jsonb check (jsonb_typeof(frames) = 'object'), -- 每局 10 格紀錄（見 migrate-008-frames.sql）
   is_open    boolean not null default false,  -- 群組是否還在進行中（見 migrate-010-group-open.sql）
-  updated_at timestamptz not null default now(),
-  primary key (date, mode)
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now()
 );
+create index if not exists sessions_date_idx on public.sessions (date desc, created_at desc);
 
 -- 編輯者名單：只有列在這裡的登入帳號可以新增／修改／刪除
 create table if not exists public.editors (
@@ -156,3 +158,38 @@ begin
 end $$;
 
 grant execute on function public.set_player_scores(date, text, text, jsonb, jsonb, int) to authenticated;
+
+-- 只更新某一筆紀錄中「一位選手」的分數（以 id 指定紀錄）
+create or replace function public.set_session_player(
+  p_id     uuid,
+  p_name   text,
+  p_scores jsonb,   -- [分數或 null, ...]；null = 移除這位選手
+  p_frames jsonb,   -- [10 格紀錄或 null, ...]；null = 沒有 10 格紀錄
+  p_bonus  int      -- 週賽加分；null 或 0 = 沒有加分
+)
+returns void
+language plpgsql
+security invoker
+set search_path = public
+as $$
+begin
+  if not public.is_editor() then
+    raise exception '沒有編輯權限';
+  end if;
+  if coalesce(trim(p_name), '') = '' then
+    raise exception '選手姓名不能空白';
+  end if;
+  update public.sessions set
+    scores = case when p_scores is null then scores - p_name
+                  else scores || jsonb_build_object(p_name, p_scores) end,
+    frames = case when p_frames is null then frames - p_name
+                  else frames || jsonb_build_object(p_name, p_frames) end,
+    bonus  = case when p_bonus is null or p_bonus = 0 or mode <> 'league' then bonus - p_name
+                  else bonus || jsonb_build_object(p_name, p_bonus) end
+  where id = p_id;
+  if not found then
+    raise exception '找不到這筆紀錄，可能已被刪除';
+  end if;
+end $$;
+
+grant execute on function public.set_session_player(uuid, text, jsonb, jsonb, int) to authenticated;

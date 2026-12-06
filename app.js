@@ -7,7 +7,10 @@ let data = { sessions: [] };      // 目前模式篩選後的紀錄（畫面統�
 const MODES = { league: "週賽", personal: "練習", all: "全部" };
 const urlMode = new URLSearchParams(location.search).get("mode");
 let viewMode = MODES[urlMode] ? urlMode : (MODES[localStorage.getItem("bowling-mode")] ? localStorage.getItem("bowling-mode") : "all");
-const keyOf = (s) => `${s.date}|${s.mode}`;
+// 每筆紀錄的識別：資料庫有 id（migrate-011 之後）就用 id，否則用「日期|類型」
+const keyOf = (s) => s.id || `${s.date}|${s.mode}`;
+let hasIds = false;   // 資料庫是否已支援一天多筆紀錄（sessions 有 id 欄位）
+const newId = () => (crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (+c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (+c / 4)))).toString(16)));
 // 有任何一位選手打了至少一局（空的群組不算進統計）
 const hasScores = (s) => Object.values(s.scores).some((a) => (a || []).some((v) => typeof v === "number"));
 let sortKey = "avg", sortDir = -1;
@@ -130,6 +133,7 @@ async function fetchRemote() {
     return;
   }
   online = true;
+  if (rows.length) hasIds = "id" in rows[0];
   allSessions = normalize({ sessions: rows }).sessions;
   const pl = await sb.from("places").select("name,created_at").then((r) => r, (e) => ({ error: e }));
   if (seq !== fetchSeq) return;
@@ -162,6 +166,8 @@ function normalize(d) {
   const sessions = Array.isArray(d?.sessions) ? d.sessions : [];
   return {
     sessions: sessions.map((s) => ({
+      id: typeof s.id === "string" && s.id ? s.id : null,
+      createdAt: String(s.created_at || s.createdAt || ""),
       date: String(s.date || ""),
       mode: s.mode === "league" ? "league" : "personal",
       note: String(s.note || ""),
@@ -179,7 +185,7 @@ function normalize(d) {
         if (g && s.scores[n]) s.scores[n][i] = gameScore(g);
       });
       return s;
-    }).sort((a, b) => b.date.localeCompare(a.date)),
+    }).sort((a, b) => b.date.localeCompare(a.date) || b.createdAt.localeCompare(a.createdAt)),
   };
 }
 
@@ -189,23 +195,25 @@ async function persist(upserts = [], deletes = []) {
   document.body.classList.add("busy");
   try {
     if (upserts.length) {
-      let rows = upserts.map((x) => ({ date: x.date, mode: x.mode, note: x.note, scores: x.scores, bonus: x.mode === "league" ? (x.bonus || {}) : {}, videos: x.videos || [], images: x.images || [], frames: x.frames || {}, is_open: !!x.isOpen }));
-      let { error } = await sb.from("sessions").upsert(rows, { onConflict: "date,mode" });
+      let rows = upserts.map((x) => ({ ...(hasIds ? { id: x.id || newId() } : {}), date: x.date, mode: x.mode, note: x.note, scores: x.scores, bonus: x.mode === "league" ? (x.bonus || {}) : {}, videos: x.videos || [], images: x.images || [], frames: x.frames || {}, is_open: !!x.isOpen }));
+      const onConflict = hasIds ? "id" : "date,mode";
+      let { error } = await sb.from("sessions").upsert(rows, { onConflict });
       // 資料庫還沒有 is_open 欄位（尚未執行 migrate-010）：不帶這個欄位再存一次
       if (error && /is_open/.test(error.message || "")) {
         if (rows.some((x) => x.is_open)) throw new Error("資料庫還沒有群組欄位，請先在 Supabase 執行 migrate-010-group-open.sql。");
         rows = rows.map(({ is_open, ...x }) => x);
-        ({ error } = await sb.from("sessions").upsert(rows, { onConflict: "date,mode" }));
+        ({ error } = await sb.from("sessions").upsert(rows, { onConflict }));
       }
       // 資料庫還沒有 frames 欄位（尚未執行 migrate-008）：沒有 10 格資料時照常儲存
       if (error && /frames/.test(error.message || "")) {
         if (rows.some((x) => Object.keys(x.frames).length)) throw new Error("資料庫還沒有 10 格紀錄欄位，請先在 Supabase 執行 migrate-008-frames.sql。");
-        ({ error } = await sb.from("sessions").upsert(rows.map(({ frames, ...x }) => x), { onConflict: "date,mode" }));
+        ({ error } = await sb.from("sessions").upsert(rows.map(({ frames, ...x }) => x), { onConflict }));
       }
       if (error) throw error;
     }
-    for (const d of deletes) {  // d = { date, mode }
-      const { error } = await sb.from("sessions").delete().eq("date", d.date).eq("mode", d.mode);
+    for (const d of deletes) {  // d = { id } 或 { date, mode }
+      const { error } = d.id ? await sb.from("sessions").delete().eq("id", d.id)
+        : await sb.from("sessions").delete().eq("date", d.date).eq("mode", d.mode);
       if (error) throw error;
     }
     await fetchRemote();
@@ -414,12 +422,12 @@ function renderSummary() {
   sess.forEach((s) => Object.entries(s.scores).forEach(([n, a]) => {
     const g = valid(a);
     if (!g.length) return;
-    mdays.set(n, (mdays.get(n) || 0) + 1);
+    mdays.set(n, (mdays.get(n) || new Set()).add(s.date));
     ls.push({ v: sum(g), n, s, g: g.length });
     la.push({ v: sum(g) / g.length, n, s, g: g.length });
     a.forEach((v, gi) => { if (typeof v === "number") lg.push({ v, n, s, gi }); });
   }));
-  games.forEach((g, n) => lm.push({ v: sum(g) / g.length, n, g: g.length, days: mdays.get(n) }));
+  games.forEach((g, n) => lm.push({ v: sum(g) / g.length, n, g: g.length, days: mdays.get(n).size }));
   focusLists = [
     { title: "本月最高分", head: ["分數", "日期", "局次"], list: lg,
       row: (x) => [frBtn(x.s, x.n, x.gi, x.v), dateTxt(x.s), `第 ${x.gi + 1} 局`] },
@@ -685,7 +693,7 @@ function sessionHtml(s, idx) {
     return `<td>${col.length ? fmt(sum(col) / col.length) : "—"}</td>`;
   }).join("");
   const foot = `<tfoot><tr>${league ? "<td></td>" : ""}<td>各局均分</td>${league ? "<td></td>" : ""}${gameAvgs}<td>${sum(dayAll)}</td><td>${fmt(sum(dayAll) / dayAll.length)}</td>${hasFr ? `<td>${pctCell(dayRates.strikeRate)}</td><td>${pctCell(dayRates.spareRate)}</td><td>${pctCell(dayRates.splitRate)}</td>` : ""}${league ? "<td></td>" : ""}</tr></tfoot>`;
-  const key = `${s.date}|${s.mode}`;
+  const key = keyOf(s);
   return `<details class="session" data-day="${esc(key)}" ${openDays.has(key) ? "open" : ""}>
     <summary class="session-head"><span class="chev" aria-hidden="true"></span><h3><span class="d-full">${esc(s.date)}</span><span class="d-short">${esc(s.date.slice(5).split("-").map(Number).join("/"))}</span></h3><span class="sh-tag">${modeTag(s.mode)}</span><span class="sh-place">${esc(s.note) || '<span class="muted">—</span>'}</span><span class="sh-num">${rows.length} 人</span><span class="sh-num">${Math.max(0, ...rows.map((r) => valid(r.a).length))} 局</span><span class="sh-edit"><button type="button" class="edit-only" data-edit="${idx}">編輯</button></span></summary>
     ${league ? '<p class="session-note" title="同分時依序比較最高一局、第二高一局……（皆含加分）">依加分後總分排名，同分比最高局</p>' : ""}
@@ -801,7 +809,7 @@ function openPlayer(name) {
     ${ratesHtml}
     ${fold("month", "每月均分", `${mlist.length} 個月`, `<div class="table-wrap">${monthTable}</div>`)}
     ${fold("top", "200+ 紀錄", tops.length ? `共 ${tops.length} 局${tops.length > 10 ? "・顯示前 10 高" : ""}` : "", tops.length ? `<div class="table-wrap">${topTable}</div>` : topTable)}
-    ${fold("days", "歷史紀錄", `${days.length} 天`, `<p class="color-key"><span class="day-high">■</span> 個人最高分　<span class="game-high">■</span> 200 分以上</p>
+    ${fold("days", "歷史紀錄", `${new Set(days.map((d) => d.s.date)).size} 天${new Set(days.map((d) => d.s.date)).size !== days.length ? `・${days.length} 筆` : ""}`, `<p class="color-key"><span class="day-high">■</span> 個人最高分　<span class="game-high">■</span> 200 分以上</p>
     <div class="table-wrap">${dayTable}</div>`)}`;
   $("#pBody").querySelectorAll("details[data-pfold]").forEach((d) => d.ontoggle = () => pFold.set(d.dataset.pfold, d.open));
   if (!$("#player").open) $("#player").showModal();
@@ -1500,7 +1508,7 @@ $("#edDelete").onclick = async () => {
   const s = editingSession;
   if (!s) return;
   if (!confirm(`確定刪除 ${s.date}（${MODES[s.mode]}）的紀錄？`)) return;
-  if (await persist([], [{ date: s.date, mode: s.mode }])) {
+  if (await persist([], [s.id ? { id: s.id } : { date: s.date, mode: s.mode }])) {
     edSaved = true;
     removePhotos([...s.images, ...edUploaded]);
     $("#editor").close();
@@ -1515,9 +1523,9 @@ $("#editorForm").onsubmit = async (e) => {
   const scores = {}, bonus = {}, frames = {};
   const mode = getEdMode();
   if (!editingSession && getEdKind() === "group") {
-    const ex = allSessions.find((s) => s.date === date && s.mode === mode);
-    if (ex) return err(`${date} 已經有「${MODES[mode]}」的紀錄了，請到上方「進行中的群組」或該日紀錄輸入分數。`);
-    const g = { date, mode, note: getPlace(), scores: {}, bonus: {}, videos: [], images: [], frames: {}, isOpen: true };
+    const ex = !hasIds && allSessions.find((s) => s.date === date && s.mode === mode);
+    if (ex) return err(`${date} 已經有「${MODES[mode]}」的紀錄了。要在同一天建立多筆，請先在 Supabase 執行 migrate-011-multi-sessions.sql。`);
+    const g = { id: hasIds ? newId() : null, date, mode, note: getPlace(), scores: {}, bonus: {}, videos: [], images: [], frames: {}, isOpen: true };
     await ensurePlace(g.note);
     if (await persist([g])) {
       edSaved = true;
@@ -1552,8 +1560,9 @@ $("#editorForm").onsubmit = async (e) => {
   if (edFinish && Object.values(frames).some((a) => a.some((g) => g && !frDoneG(g)))
     && !confirm("還有 10 格沒打完的局，這些局不會計分。仍要完成嗎？")) return;
   const old = editingSession;
-  const dup = allSessions.some((s) => s.date === date && s.mode === mode && (!old || keyOf(s) !== keyOf(old)));
-  if (dup && !confirm(`${date} 已有「${MODES[mode]}」紀錄，要覆蓋嗎？`)) return;
+  // 還不支援一天多筆時，同一天同類型只能一筆
+  const dup = !hasIds && allSessions.some((s) => s.date === date && s.mode === mode && (!old || keyOf(s) !== keyOf(old)));
+  if (dup && !confirm(`${date} 已有「${MODES[mode]}」紀錄，要覆蓋嗎？\n（要在同一天存多筆，請先在 Supabase 執行 migrate-011-multi-sessions.sql）`)) return;
   const videos = [];
   for (let i = 0; i < edGames; i++) {
     const u = (edVideos[i] || "").trim();
@@ -1565,13 +1574,13 @@ $("#editorForm").onsubmit = async (e) => {
   const images = Array.from({ length: edGames }, (_, i) => safeUrl(edImages[i] || "") || null);
   while (images.length && images[images.length - 1] === null) images.pop();
   if (edFinish && !confirm("確定完成這個群組？完成後會從「進行中的群組」移除，之後仍可在每日紀錄中編輯。")) return;
-  const session = { date, mode, note: getPlace(), scores, bonus, videos, images, frames, isOpen: edFinish ? false : !!old?.isOpen };
+  const session = { id: old?.id || (hasIds ? newId() : null), date, mode, note: getPlace(), scores, bonus, videos, images, frames, isOpen: edFinish ? false : !!old?.isOpen };
   // 編輯時改了日期或類型：新資料寫入後，刪掉舊的那筆
-  const deletes = old && keyOf(old) !== keyOf(session) ? [{ date: old.date, mode: old.mode }] : [];
+  const deletes = old && keyOf(old) !== keyOf(session) ? [old.id ? { id: old.id } : { date: old.date, mode: old.mode }] : [];
   await ensurePlace(session.note);
   // 會被換掉的圖片：原本這筆的、被覆蓋的那筆的、這次上傳但又移除的
-  const replaced = allSessions.find((s) => s.date === date && s.mode === mode);
-  const candidates = [...(old?.images || []), ...(replaced?.images || []), ...edUploaded];
+  const replaced = !hasIds && allSessions.find((s) => s.date === date && s.mode === mode);
+  const candidates = [...(old?.images || []), ...((replaced && replaced.images) || []), ...edUploaded];
   if (await persist([session], deletes)) {
     edSaved = true;
     removePhotos(candidates);
@@ -1605,7 +1614,7 @@ function renderGroups() {
 let enSession = null, enRow = null, enGames = 3;
 const ME_KEY = "bowling-me";
 function openEntry(s) {
-  enSession = { date: s.date, mode: s.mode };
+  enSession = { id: s.id, date: s.date, mode: s.mode, key: keyOf(s) };
   $("#enTitle").textContent = "輸入分數";
   $("#enSub").innerHTML = `${esc(s.date)} ${modeTag(s.mode)} ${esc(s.note || "")}`;
   $("#enError").textContent = "";
@@ -1613,7 +1622,7 @@ function openEntry(s) {
   loadEntryPlayer(me);
   $("#entry").showModal();
 }
-const enCur = () => allSessions.find((x) => x.date === enSession.date && x.mode === enSession.mode);
+const enCur = () => allSessions.find((x) => keyOf(x) === enSession.key);
 function loadEntryPlayer(name) {
   const s = enCur();
   const a = (s && s.scores[name]) || [];
@@ -1677,9 +1686,12 @@ async function savePlayer(key, name, scores, frames, bonus) {
   if (!sb || !isEditor) { alert("請先以管理員身分登入。"); return false; }
   document.body.classList.add("busy");
   try {
-    let { error } = await sb.rpc("set_player_scores", { p_date: key.date, p_mode: key.mode, p_name: name, p_scores: scores, p_frames: frames, p_bonus: bonus });
-    if (error && (error.code === "PGRST202" || /set_player_scores/.test(error.message || ""))) {
-      const { data: row, error: e1 } = await sb.from("sessions").select("*").eq("date", key.date).eq("mode", key.mode).maybeSingle();
+    const byKey = (q) => key.id ? q.eq("id", key.id) : q.eq("date", key.date).eq("mode", key.mode);
+    let { error } = key.id
+      ? await sb.rpc("set_session_player", { p_id: key.id, p_name: name, p_scores: scores, p_frames: frames, p_bonus: bonus })
+      : await sb.rpc("set_player_scores", { p_date: key.date, p_mode: key.mode, p_name: name, p_scores: scores, p_frames: frames, p_bonus: bonus });
+    if (error && (error.code === "PGRST202" || /set_player_scores|set_session_player/.test(error.message || ""))) {
+      const { data: row, error: e1 } = await byKey(sb.from("sessions").select("*")).maybeSingle();
       if (e1) throw e1;
       if (!row) throw new Error("找不到這個群組，可能已被刪除。");
       const sc = { ...row.scores }, bo = { ...row.bonus }, fr = { ...(row.frames || {}) };
@@ -1689,7 +1701,7 @@ async function savePlayer(key, name, scores, frames, bonus) {
       const upd = { scores: sc, bonus: bo };
       if ("frames" in row) upd.frames = fr;
       else if (frames) throw new Error("資料庫還沒有 10 格紀錄欄位，請先在 Supabase 執行 migrate-008-frames.sql。");
-      ({ error } = await sb.from("sessions").update(upd).eq("date", key.date).eq("mode", key.mode));
+      ({ error } = await byKey(sb.from("sessions").update(upd)));
     }
     if (error) throw error;
     await fetchRemote();
@@ -1855,8 +1867,14 @@ $("#fileImport").onchange = async (e) => {
   let incoming;
   try { incoming = normalize(JSON.parse(await f.text())); } catch { return alert("檔案格式不正確。"); }
   if (!incoming.sessions.length) return alert("檔案裡沒有任何紀錄。");
+  // 檔案裡沒有 id 的紀錄：同一天同類型只有一筆現有紀錄時，視為同一筆（覆蓋）
+  incoming.sessions.forEach((s) => {
+    if (s.id) return;
+    const same = allSessions.filter((x) => x.date === s.date && x.mode === s.mode);
+    if (same.length === 1 && same[0].id) s.id = same[0].id;
+  });
   const overlap = incoming.sessions.filter((s) => allSessions.some((x) => keyOf(x) === keyOf(s))).length;
-  if (!confirm(`將匯入 ${incoming.sessions.length} 天的紀錄${overlap ? `，其中 ${overlap} 天會覆蓋現有資料` : ""}。確定嗎？`)) return;
+  if (!confirm(`將匯入 ${incoming.sessions.length} 筆紀錄${overlap ? `，其中 ${overlap} 筆會覆蓋現有資料` : ""}。確定嗎？`)) return;
   await persist(incoming.sessions);
 };
 load().catch((e) => { console.error(e); hideLoader(); });
