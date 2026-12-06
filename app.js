@@ -167,7 +167,7 @@ function normalize(d) {
     })).map((s) => {
       // 有 10 格紀錄的局，分數以 10 格計算結果為準
       for (const [n, arr] of Object.entries(s.frames)) arr.forEach((g, i) => {
-        if (g && s.scores[n]) s.scores[n][i] = bowlGame(g.r).total;
+        if (g && s.scores[n]) s.scores[n][i] = gameScore(g);
       });
       return s;
     }).sort((a, b) => b.date.localeCompare(a.date)),
@@ -184,6 +184,7 @@ async function persist(upserts = [], deletes = []) {
       let { error } = await sb.from("sessions").upsert(rows, { onConflict: "date,mode" });
       // 資料庫還沒有 is_open 欄位（尚未執行 migrate-010）：不帶這個欄位再存一次
       if (error && /is_open/.test(error.message || "")) {
+        if (rows.some((x) => x.is_open)) throw new Error("資料庫還沒有群組欄位，請先在 Supabase 執行 migrate-010-group-open.sql。");
         rows = rows.map(({ is_open, ...x }) => x);
         ({ error } = await sb.from("sessions").upsert(rows, { onConflict: "date,mode" }));
       }
@@ -939,6 +940,11 @@ $("#edDate").addEventListener("click", () => { try { $("#edDate").showPicker?.()
 
 /* ---------- 10 格計分 ----------
    一局的 10 格紀錄存成 { r: [每一球倒瓶數], s: [開花那一球在 r 裡的位置] } */
+// 一局 10 格的分數：打完才算分，還沒打完的局為 null（不計入任何統計）
+const gameScore = (g) => { const b = bowlGame(g.r); return b.done ? b.total : null; };
+const frDoneG = (g) => !!g && bowlGame(g.r).done;
+// 編輯畫面「10 格」按鈕的文字
+const frLabel = (g) => !g ? "10 格" : frDoneG(g) ? "✓ 10 格" : `… 第 ${bowlGame(g.r).frame + 1} 格`;
 function bowlGame(rolls) {
   const fr = Array.from({ length: 10 }, () => ({ marks: [], idx: [], cum: null }));
   let f = 0, ball = 0, fresh = true, left = 10, done = false;
@@ -977,13 +983,13 @@ function bowlGame(rolls) {
   }
   return { frames: fr, done, total: done ? run : null, fresh, left: done ? 0 : fresh ? 10 : left, frame: Math.min(f, 9), freshAt };
 }
-// 讀進來的 10 格資料檢查：每球 0–10 的整數、而且要是一局打完的合法紀錄
+// 讀進來的 10 格資料檢查：每球 0–10 的整數、合法的紀錄（可以是還沒打完的一局，從第 1 格連續填起）
 function cleanFrames(g) {
-  if (!g || !Array.isArray(g.r) || g.r.length > 21) return null;
+  if (!g || !Array.isArray(g.r) || !g.r.length || g.r.length > 21) return null;
   const r = g.r.map(Number);
   if (r.some((v) => !Number.isInteger(v) || v < 0 || v > 10)) return null;
   const b = bowlGame(r);
-  if (!b.done || b.frames.flatMap((F) => F.idx).length !== r.length) return null;
+  if (b.frames.flatMap((F) => F.idx).length !== r.length) return null;
   // 開花只能是新一輪的第一球、倒 1–8 瓶
   const s = [...new Set((Array.isArray(g.s) ? g.s : []).map(Number))].filter((i) => b.freshAt[i] && r[i] >= 1 && r[i] <= 8).sort((x, y) => x - y);
   return { r, s };
@@ -1079,6 +1085,7 @@ function boardHtml(g) {
    補中率 = 補中次數 ÷ 第一球沒全倒、要補的次數
    開花率 = 開花次數 ÷ 全新一輪的球數 */
 function frameRates(games) {
+  games = games.filter(frDoneG);   // 還沒打完的局不算
   const t = { games: games.length, fresh: 0, strike: 0, chance: 0, spare: 0, split: 0 };
   for (const g of games) {
     const b = bowlGame(g.r);
@@ -1143,7 +1150,8 @@ function drawFrameEditor() {
     btn.disabled = !ok;
     if (k === "split") btn.classList.toggle("on", !!tgt && sp.has(`${tgt.f}:${tgt.j}`));
   });
-  $("#frDone").disabled = !sc.done;
+  $("#frDone").disabled = !fr.some((a) => a.length);
+  $("#frDone").textContent = sc.done ? "完成" : "先存到這裡";
 }
 function frameKey(k) {
   const e = frEdit, { fr, sp } = e;
@@ -1209,13 +1217,16 @@ $("#frClear").onclick = () => {
 };
 $("#frDone").onclick = () => {
   const { fr, sp } = frEdit, sc = scoreFrames(fr);
-  if (!sc.done) { $("#frError").textContent = "10 格還沒打完。"; return; }
+  if (!sc.done) {   // 還沒打完：可以先存，但要從第 1 格連續填，中間不能空格
+    const hole = fr.findIndex((_, k) => !frameDone(fr, k));
+    if (fr.some((a, k) => k > hole && a.length)) { $("#frError").textContent = `第 ${hole + 1} 格還沒填完，後面的格子要等前面填完才能先存。`; return; }
+  }
   const r = [], s = [];
   fr.forEach((a, f) => a.forEach((v, j) => { if (sp.has(`${f}:${j}`)) s.push(r.length); r.push(v); }));
   const row = frEdit.row;
   row.frames = row.frames || [];
   row.frames[frEdit.gi] = { r, s };
-  row.scores[frEdit.gi] = String(sc.total);
+  row.scores[frEdit.gi] = sc.done ? String(sc.total) : "";
   $("#frameDlg").close();
   frEdit.redraw();
 };
@@ -1356,7 +1367,7 @@ function drawGrid() {
     edRows.map((r, ri) => `<tr>
       <td class="nm">${playerPicker(r, ri)}</td>
       <td class="bonus-col" data-l="加分"><input class="bonus-in" inputmode="numeric" data-r="${ri}" value="${esc(r.bonus ?? "")}" placeholder="0" enterkeyhint="next"></td>
-      ${Array.from({ length: edGames }, (_, gi) => { const hf = !!r.frames?.[gi]; return `<td class="sc" data-l="第 ${gi + 1} 局"><div class="sc-wrap"><input class="score${hf ? " has-fr" : ""}" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next" data-r="${ri}" data-g="${gi}" value="${esc(r.scores[gi] ?? "")}" ${hf ? 'readonly title="分數由 10 格紀錄計算；點「10 格」修改"' : ""}><button type="button" class="fr-open${hf ? " on" : ""}" data-r="${ri}" data-g="${gi}" title="輸入這一局的 10 格紀錄">${hf ? "✓ 10 格" : "10 格"}</button></div></td>`; }).join("")}
+      ${Array.from({ length: edGames }, (_, gi) => { const hf = !!r.frames?.[gi]; return `<td class="sc" data-l="第 ${gi + 1} 局"><div class="sc-wrap"><input class="score${hf ? " has-fr" : ""}" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next" data-r="${ri}" data-g="${gi}" value="${esc(r.scores[gi] ?? "")}" ${hf ? `readonly placeholder="${frDoneG(r.frames[gi]) ? "" : "未打完"}" title="分數由 10 格紀錄計算；點「10 格」修改"` : ""}><button type="button" class="fr-open${hf ? " on" : ""}" data-r="${ri}" data-g="${gi}" title="輸入這一局的 10 格紀錄">${frLabel(r.frames?.[gi])}</button></div></td>`; }).join("")}
       <td class="avg" data-r="${ri}" data-l="均分"></td>
       <td class="rmc"><button type="button" class="rm" data-rm="${ri}" title="移除">✕</button></td></tr>`).join("") + "</tbody>";
   // 選好選手後，若加分是空的，自動帶入他上次週賽的加分
@@ -1498,23 +1509,22 @@ $("#editorForm").onsubmit = async (e) => {
       edSaved = true;
       if (edUploaded.length) removePhotos(edUploaded);
       $("#editor").close();
-      openEntry(allSessions.find((s) => keyOf(s) === keyOf(g)) || g);
     }
     return;
   }
   for (const r of edRows) {
     const name = r.name.trim();
     const arr = Array.from({ length: edGames }, (_, i) => parseScore((r.scores[i] ?? "").trim()));
-    const any = arr.some((v) => v !== null);
+    const fa = Array.from({ length: edGames }, (_, i) => r.frames?.[i] || null);
+    const any = arr.some((v) => v !== null) || fa.some(Boolean);
     if (!name && !any) continue;
     if (!name) return err("有一列填了分數但沒有姓名。");
     if (arr.some((v) => Number.isNaN(v))) return err(`「${name}」有不正確的分數（須為 0–300 的整數）。`);
     if (!any) continue;
     if (scores[name]) return err(`選手「${name}」重複了。`);
-    // 有 10 格紀錄的局，以 10 格計算的分數為準
-    const fa = Array.from({ length: edGames }, (_, i) => r.frames?.[i] || null);
-    fa.forEach((g, i) => { if (g) arr[i] = bowlGame(g.r).total; });
-    while (arr.length && arr[arr.length - 1] === null) arr.pop();
+    // 有 10 格紀錄的局，以 10 格計算的分數為準（還沒打完的局沒有分數）
+    fa.forEach((g, i) => { if (g) arr[i] = gameScore(g); });
+    while (arr.length && arr[arr.length - 1] === null && !fa[arr.length - 1]) arr.pop();
     scores[name] = arr;
     fa.length = arr.length;
     if (fa.some(Boolean)) frames[name] = fa.map((g) => g || null);
@@ -1525,6 +1535,8 @@ $("#editorForm").onsubmit = async (e) => {
     }
   }
   if (!Object.keys(scores).length) return err("至少要輸入一位選手的分數。");
+  if (edFinish && Object.values(frames).some((a) => a.some((g) => g && !frDoneG(g)))
+    && !confirm("還有 10 格沒打完的局，這些局不會計分。仍要完成嗎？")) return;
   const old = editingSession;
   const dup = allSessions.some((s) => s.date === date && s.mode === mode && (!old || keyOf(s) !== keyOf(old)));
   if (dup && !confirm(`${date} 已有「${MODES[mode]}」紀錄，要覆蓋嗎？`)) return;
@@ -1562,7 +1574,7 @@ function renderGroups() {
   const list = allSessions.filter(isOpenGroup);
   el.hidden = !list.length;
   el.innerHTML = list.length ? `<div class="grp-title">進行中的群組</div>` + list.map((s) => {
-    const names = Object.keys(s.scores).filter((n) => valid(s.scores[n]).length);
+    const names = [...new Set([...Object.keys(s.scores), ...Object.keys(s.frames)])].filter((n) => valid(s.scores[n] || []).length || (s.frames[n] || []).some(Boolean));
     return `<div class="grp">
       <span class="grp-date">${esc(s.date.slice(5).split("-").map(Number).join("/"))}</span>${modeTag(s.mode)}
       <span class="grp-place">${esc(s.note) || '<span class="muted">—</span>'}</span>
@@ -1613,8 +1625,8 @@ function drawEntry() {
   $("#enGames").innerHTML = Array.from({ length: enGames }, (_, gi) => {
     const hf = !!enRow.frames?.[gi];
     return `<div class="en-g"><span class="en-l">第 ${gi + 1} 局</span>
-      <input class="score${hf ? " has-fr" : ""}" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next" data-g="${gi}" value="${esc(enRow.scores[gi] ?? "")}" placeholder="分數" ${hf ? 'readonly title="分數由 10 格紀錄計算"' : ""}>
-      <button type="button" class="fr-open${hf ? " on" : ""}" data-g="${gi}">${hf ? "✓ 10 格" : "10 格"}</button></div>`;
+      <input class="score${hf ? " has-fr" : ""}" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next" data-g="${gi}" value="${esc(enRow.scores[gi] ?? "")}" placeholder="${hf ? "未打完" : "分數"}" ${hf ? 'readonly title="分數由 10 格紀錄計算"' : ""}>
+      <button type="button" class="fr-open${hf ? " on" : ""}" data-g="${gi}">${frLabel(enRow.frames?.[gi])}</button></div>`;
   }).join("");
   $("#enSel").onchange = () => {
     const v = $("#enSel").value;
@@ -1684,10 +1696,9 @@ $("#entryForm").onsubmit = async (e) => {
   const arr = Array.from({ length: enGames }, (_, i) => parseScore((enRow.scores[i] ?? "").trim()));
   if (arr.some((v) => Number.isNaN(v))) return err("有不正確的分數（須為 0–300 的整數）。");
   const fa = Array.from({ length: enGames }, (_, i) => enRow.frames?.[i] || null);
-  fa.forEach((g, i) => { if (g) arr[i] = bowlGame(g.r).total; });
-  while (arr.length && arr[arr.length - 1] === null) arr.pop();
-  if (!arr.length) return err("至少要輸入一局分數；要刪掉這位選手的分數請按「移除」。");
-  fa.length = arr.length;
+  fa.forEach((g, i) => { if (g) arr[i] = gameScore(g); });
+  // 可以只輸入一部分，之後再回來補；沒填的局保留空位
+  if (!arr.some((v) => v !== null) && !fa.some(Boolean)) return err("至少要輸入一局分數或 10 格；要刪掉這位選手的分數請按「移除」。");
   let bonus = null;
   if (enSession.mode === "league") {
     const b = parseBonus($("#enBonus").value);
