@@ -16,7 +16,10 @@ let editingSession = null;   // 正在完整編輯的那筆紀錄（新增時為
 // Supabase：有設定 config.js 就從資料庫讀寫；沒有或連不上時改讀 data.json（唯讀）
 const CFG = window.BOWLING_CONFIG || {};
 const sb = CFG.supabaseUrl && CFG.supabaseKey && window.supabase
-  ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey)
+  ? window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, {
+      // 不使用瀏覽器的跨分頁鎖：手機重新整理時，舊頁面還沒放開鎖，新頁面讀登入狀態會卡好幾秒
+      auth: { lock: async (_name, _timeout, fn) => await fn() },
+    })
   : null;
 let user = null;      // 目前登入的帳號
 let isEditor = false; // 是否在編輯者名單中
@@ -44,17 +47,23 @@ async function load() {
     sb.auth.onAuthStateChange((_event, session) => { setTimeout(() => setUser(session?.user ?? null), 0); });
     // 重新整理時，讀取登入狀態偶爾會卡住或出錯（例如同時開了好幾個分頁）；
     // 不讓它擋住資料載入，登入狀態之後會由 onAuthStateChange 再補上。
-    let session = null;
-    try { ({ data: { session } } = await withTimeout(sb.auth.getSession(), 6000)); }
-    catch (e) { console.error("讀取登入狀態失敗", e); }
-    await setUser(session?.user ?? null);
+    // 讀登入狀態與讀資料同時進行，資料一到就先顯示
+    const authP = (async () => {
+      let session = null;
+      try { ({ data: { session } } = await withTimeout(sb.auth.getSession(), 6000)); }
+      catch (e) { console.error("讀取登入狀態失敗", e); }
+      await setUser(session?.user ?? null);
+    })();
     await fetchRemote();
+    routeHash();
+    hideLoader();
     startLive();
+    await authP;
   } else {
     await loadBackup();
+    routeHash();
+    hideLoader();
   }
-  routeHash();
-  hideLoader();
 }
 // 超過時間就放棄等待（避免某個請求卡住整個頁面）
 function withTimeout(p, ms) {
@@ -693,7 +702,12 @@ window.addEventListener("hashchange", routeHash);
 $("#player").addEventListener("close", () => {
   if (location.hash.startsWith("#p=")) history.replaceState(null, "", location.pathname + location.search);
 });
-$("#btnReload").onclick = () => location.reload();
+// 重整網頁：先立刻顯示載入動畫、關掉即時連線，再重新載入（手機上才不會看起來沒反應）
+$("#btnReload").onclick = () => {
+  if (!$("#pageLoader")) document.body.insertAdjacentHTML("afterbegin", `<div id="pageLoader" class="page-loader" role="status" aria-label="載入中"><div class="spinner"></div><p>重新整理中…</p></div>`);
+  try { if (sb) sb.removeAllChannels(); } catch (e) { /* 略過 */ }
+  requestAnimationFrame(() => setTimeout(() => location.reload(), 30));
+};
 $("#tvClose").onclick = () => $("#topView").close();
 $("#pClose").onclick = () => $("#player").close();
 
