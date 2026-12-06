@@ -624,7 +624,7 @@ function monthHtml(m, list, avgOf, olderMonths) {
   rows.forEach((r) => Object.assign(r, { cmp: diffHtml(r.name, r.avg, avgOf, olderMonths) }));
   const improved = rows.filter((r) => r.cmp.diff > 0).sort((a, b) => b.cmp.diff - a.cmp.diff)[0];
   const badge = improved ? `<span class="badge">本月進步最多：${plink(improved.name)} ↑ ${fmt(improved.cmp.diff)}</span>` : "";
-  const table = `<table>
+  const table = `<table class="stick2">
     <thead><tr><th>#</th><th>選手</th><th>月均分</th><th>較前次</th><th>局數</th><th>月總分</th><th>單日最高總分</th><th>最高分</th><th>全倒率</th><th>補中率</th><th>開花率</th><th>200+ 局數</th><th>250+ 局數</th></tr></thead>
     <tbody>${rows.map((r, i) => `<tr class="${i === 0 ? "top1" : ""}"><td>${medal(i)}</td><td style="text-align:left">${plink(r.name)}</td>
       <td class="bar ${r.avg === bestAvg ? "best" : "strong"}" style="--w:${barW(r.avg, bestAvg)}">${fmt(r.avg)}</td><td>${r.cmp.html}</td><td>${r.games.length}</td>
@@ -689,7 +689,7 @@ function sessionHtml(s, idx) {
   return `<details class="session" data-day="${esc(key)}" ${openDays.has(key) ? "open" : ""}>
     <summary class="session-head"><span class="chev" aria-hidden="true"></span><h3><span class="d-full">${esc(s.date)}</span><span class="d-short">${esc(s.date.slice(5).split("-").map(Number).join("/"))}</span></h3><span class="sh-tag">${modeTag(s.mode)}</span><span class="sh-place">${esc(s.note) || '<span class="muted">—</span>'}</span><span class="sh-num">${rows.length} 人</span><span class="sh-num">${Math.max(0, ...rows.map((r) => valid(r.a).length))} 局</span><span class="sh-edit"><button type="button" class="edit-only" data-edit="${idx}">編輯</button></span></summary>
     ${league ? '<p class="session-note" title="同分時依序比較最高一局、第二高一局……（皆含加分）">依加分後總分排名，同分比最高局</p>' : ""}
-    <div class="table-wrap"><table class="${league ? "league-table" : ""}"><thead>${head}</thead><tbody>${body}</tbody>${foot}</table></div></details>`;
+    <div class="table-wrap"><table class="${league ? "league-table stick2" : "stick1"}"><thead>${head}</thead><tbody>${body}</tbody>${foot}</table></div></details>`;
 }
 
 /* ---------- 個人頁面 ---------- */

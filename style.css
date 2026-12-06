@@ -769,3 +769,14 @@ button.reload:active svg { transform: rotate(180deg); transition: transform .2s;
 }
 .kind-pick[hidden] { display: none !important; }
 .en-who[hidden] { display: none; }
+
+/* 表格左右滑動時，選手欄固定在左邊（stick1：第 1 欄是選手；stick2：第 1 欄名次、第 2 欄選手） */
+.table-wrap { --stick-bg: #121213; --stick-hover: #161617; --rk-w: 58px; }
+.stick1 :is(th, td):first-child,
+.stick2 :is(th, td):nth-child(-n+2) { position: sticky; z-index: 1; background-color: var(--stick-bg); }
+.stick1 :is(th, td):first-child, .stick2 :is(th, td):first-child { left: 0; }
+.stick2 :is(th, td):first-child { width: var(--rk-w); min-width: var(--rk-w); max-width: var(--rk-w); padding-right: 4px; }
+.stick2 :is(th, td):nth-child(2) { left: var(--rk-w); }
+.stick1 :is(th, td):first-child, .stick2 :is(th, td):nth-child(2) { box-shadow: inset -1px 0 0 var(--line); }
+.stick1 tbody tr:hover > :first-child, .stick2 tbody tr:hover > :nth-child(-n+2) { background-color: var(--stick-hover); }
+@media (max-width: 600px) { .table-wrap { --rk-w: 38px; } }
