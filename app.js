@@ -1515,11 +1515,14 @@ function syncFormat() {
   $("#edFmtNote").textContent = !league ? "" : !edSize ? (isNew ? "請先選擇競賽人數" : "")
     : edLadder ? "五人階梯賽（共 6 局）：排名一～五預設為上次競賽結束的排名，可以調整"
     : "這個人數還沒有賽制，依加分後總分排名";
+  // 五人階梯賽：選手與局數（6 局）都是固定的
   $("#edAddPlayer").hidden = edLadder;
+  $("#edAddGame").hidden = edLadder;
+  $("#edRemoveGame").hidden = edLadder;
   drawSeeds();
   if (edLadder) {
     syncLadderRows();
-    edGames = Math.max(edGames, LADDER_PLAN.length);
+    edGames = LADDER_PLAN.length;
   }
   if ($("#editor").open || edLadder) drawGrid();
 }
@@ -1899,7 +1902,8 @@ function loadEntryPlayer(name) {
   enRow = { name, isNew: false, scores: a.map((v) => (v == null ? "" : String(v))), frames: [...((s && s.frames[name]) || [])] };
   const b = s?.bonus[name] ?? (name ? lastBonus(name) : "");
   $("#enBonus").value = b === "" || b == null ? "" : String(b);
-  enGames = Math.max(s && isLadder(s) ? LADDER_PLAN.length : 3, enRow.scores.length, enRow.frames.length);
+  enGames = s && isLadder(s) ? LADDER_PLAN.length : Math.max(3, enRow.scores.length, enRow.frames.length);
+  $("#enAddGame").hidden = $("#enRmGame").hidden = !!(s && isLadder(s));   // 五人階梯賽固定 6 局
   $("#enRemove").hidden = !(s && name && name in s.scores);
   drawEntry();
 }

@@ -836,3 +836,4 @@ table.ladder td.pick { cursor: pointer; }
 table.ladder td.pick:hover { outline: 1.5px solid var(--volt); outline-offset: -2px; }
 #edSaveOnly[hidden] { display: none; }
 .error .ok { color: var(--volt); }
+#edAddPlayer[hidden], #edAddGame[hidden], #edRemoveGame[hidden], #enAddGame[hidden], #enRmGame[hidden] { display: none; }
