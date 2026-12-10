@@ -408,7 +408,7 @@ function ladderHtml(s, pick = false) {   // pick：群組畫面，點選手的�
   const L = ladder5(s);
   const cell = (rec, i, g) => {
     if (!rec) return `<td class="lc-none">—</td>`;
-    const n = rec.pos[i], v = s.scores[n]?.[g], b = bonusOf(s, n);
+    const n = rec.pos[i], v = s.scores[n]?.[g];
     const inA = rec.A.includes(i), inB = rec.B.includes(i);
     const cls = inA ? "m-a" : inB ? "m-b" : "m-bye";
     // 只標下一局會換組的人：上組＝捉對（或第 1 位輪空），下組＝三人組（或第 5 位輪空）
@@ -418,7 +418,7 @@ function ladderHtml(s, pick = false) {   // pick：群組畫面，點選手的�
     const win = k2 >= 0 && !upper(rec, i) && upper(next, k2);
     const lose = k2 >= 0 && upper(rec, i) && !upper(next, k2);
     const tb = (inA || inB) && s.format.ties?.[`${g}${inA ? "A" : "B"}`]?.[n];
-    const sc = (typeof v === "number" ? `${v}${b ? `<small>+${b}</small>` : ""}${tb ? `<small class="tb">加賽 ${tb.join("/")}</small>` : ""}` : "…");
+    const sc = (typeof v === "number" ? `${v}${tb ? `<small class="tb">加賽 ${tb.join("/")}</small>` : ""}` : "…");
     const pk = pick ? ` data-gpick="${esc(keyOf(s))}" data-gpn="${esc(n)}" title="輸入 ${esc(n)} 的分數"` : "";
     return `<td class="${cls}${win ? " win" : ""}${lose ? " lose" : ""}${pick ? " pick" : ""}"${pk}><span class="ln">${esc(n)}</span><span class="ls">${sc}</span></td>`;
   };
@@ -788,7 +788,7 @@ function monthHtml(m, list, avgOf, olderMonths) {
     <div class="table-wrap month-rank">${table}</div>
     <details class="recs" data-month="${m}" ${openMonths.has(m) ? "open" : ""}>
       <summary class="recs-head"><span class="mchev" aria-hidden="true"></span><h3>本月打球紀錄</h3><span class="p-sub">${list.length} 次</span></summary>
-      <p class="color-key"><span><span class="game-high">■</span> 該局最高分</span><span><span class="day-high">■</span> 當日最高分</span>${list.some(({ s }) => s.videos.some(Boolean)) ? `<span><span class="vid demo">▶ 第 N 局</span> 點一下觀看該局影片</span>` : ""}${list.some(({ s }) => s.images.some(Boolean)) ? `<span><span class="img-btn demo">${IMG_ICON}</span> 點一下查看該局圖片</span>` : ""}${list.some(({ s }) => Object.keys(s.frames).length) ? `<span><span class="fr-score demo">190</span> 點分數查看該局 10 格紀錄</span>` : ""}${list.some(({ s }) => s.mode === "league" && Object.keys(s.bonus).length) ? `<span><span class="bonus">+N</span> 競賽加分（只用於該場排名，不計入統計）</span>` : ""}</p>
+      <p class="color-key"><span><span class="game-high">■</span> 該局最高分</span><span><span class="day-high">■</span> 當日最高分</span>${list.some(({ s }) => s.videos.some(Boolean)) ? `<span><span class="vid demo">▶ 第 N 局</span> 點一下觀看該局影片</span>` : ""}${list.some(({ s }) => s.images.some(Boolean)) ? `<span><span class="img-btn demo">${IMG_ICON}</span> 點一下查看該局圖片</span>` : ""}${list.some(({ s }) => Object.keys(s.frames).length) ? `<span><span class="fr-score demo">190</span> 點分數查看該局 10 格紀錄</span>` : ""}</p>
       ${list.map(({ s, idx }) => sessionHtml(s, idx)).join("")}
     </details>
     </details>
@@ -803,8 +803,7 @@ function sessionHtml(s, idx) {
   const dayHigh = Math.max(...dayAll);
   const places = placesOf(s);
   const rows = players.map(([n, a]) => ({ n, a, g: valid(a) }))
-    .map((r) => ({ ...r, tot: sum(r.g), avg: sum(r.g) / r.g.length, b: bonusOf(s, r.n), pl: places.get(r.n) }))
-    .map((r) => ({ ...r, hcp: r.tot + r.b * r.g.length }))
+    .map((r) => ({ ...r, tot: sum(r.g), avg: sum(r.g) / r.g.length, pl: places.get(r.n) }))
     .sort((p, q) => (league ? p.pl.order - q.pl.order : q.avg - p.avg));
   const bestAvg = Math.max(...rows.map((r) => r.avg));
   // 當日 10 格紀錄的全倒率／補中率／開花率（當天有人輸入 10 格才顯示這三欄）
@@ -819,24 +818,22 @@ function sessionHtml(s, idx) {
   const dayRates = rateFields(rows.flatMap((r) => (s.frames[r.n] || []).filter(Boolean)));
   const gameHigh = Array.from({ length: nGames }, (_, i) => Math.max(...valid(rows.map((r) => r.a[i]))));
   const games = Array.from({ length: nGames }, (_, i) => i);
-  const head = `<tr>${league ? "<th>名次</th>" : ""}<th>選手</th>${league ? "<th>加分</th>" : ""}${games.map((i) => `<th><span class="gh">${s.videos[i] ? `<a class="vid" href="${esc(s.videos[i])}" target="_blank" rel="noopener" title="觀看第 ${i + 1} 局影片">▶ 第 ${i + 1} 局</a>` : `第 ${i + 1} 局`}${s.images[i] ? imgBtn(s.images[i], `${s.date}　第 ${i + 1} 局`) : ""}</span></th>`).join("")}<th>總分</th><th>均分</th>${hasFr ? "<th>全倒率</th><th>補中率</th><th>開花率</th>" : ""}${league ? '<th class="hcp-h">加分後 總分／均分</th>' : ""}</tr>`;
+  const head = `<tr>${league ? "<th>名次</th>" : ""}<th>選手</th>${games.map((i) => `<th><span class="gh">${s.videos[i] ? `<a class="vid" href="${esc(s.videos[i])}" target="_blank" rel="noopener" title="觀看第 ${i + 1} 局影片">▶ 第 ${i + 1} 局</a>` : `第 ${i + 1} 局`}${s.images[i] ? imgBtn(s.images[i], `${s.date}　第 ${i + 1} 局`) : ""}</span></th>`).join("")}<th>總分</th><th>均分</th>${hasFr ? "<th>全倒率</th><th>補中率</th><th>開花率</th>" : ""}</tr>`;
   const body = rows.map((r) => `<tr class="${league && r.pl.place === 1 ? "top1" : ""}">
     ${league ? `<td>${medal(r.pl.place - 1)}</td>` : ""}
     <td>${plink(r.n)}</td>
-    ${league ? `<td>${r.b ? `<span class="bonus">+${r.b}</span>` : '<span class="muted">—</span>'}</td>` : ""}
     ${games.map((i) => {
       const v = r.a[i];
       const cls = typeof v !== "number" ? "" : v === dayHigh ? "day-high" : v === gameHigh[i] ? "game-high" : "";
       const fr = typeof v === "number" && s.frames[r.n]?.[i];
       return `<td class="${cls}">${typeof v !== "number" ? "—" : fr ? `<button type="button" class="fr-score" data-frs="${idx}" data-frn="${esc(r.n)}" data-frg="${i}" title="查看 10 格紀錄">${v}</button>` : v}</td>`;
     }).join("")}
-    <td>${r.tot}</td><td class="${r.avg === bestAvg ? "best" : "strong"}">${fmt(r.avg)}</td>${rateCols(r)}
-    ${league ? `<td class="hcp ${r.pl.place === 1 ? "first" : ""}" title="總分 ${r.tot} ＋ 加分 ${r.b} × ${r.g.length} 局"><b>${r.hcp}</b><span class="sep">／</span>${fmt(r.hcp / r.g.length)}</td>` : ""}</tr>`).join("");
+    <td>${r.tot}</td><td class="${r.avg === bestAvg ? "best" : "strong"}">${fmt(r.avg)}</td>${rateCols(r)}</tr>`).join("");
   const gameAvgs = games.map((i) => {
     const col = valid(rows.map((r) => r.a[i]));
     return `<td>${col.length ? fmt(sum(col) / col.length) : "—"}</td>`;
   }).join("");
-  const foot = `<tfoot><tr>${league ? "<td></td>" : ""}<td>各局均分</td>${league ? "<td></td>" : ""}${gameAvgs}<td>${sum(dayAll)}</td><td>${fmt(sum(dayAll) / dayAll.length)}</td>${hasFr ? `<td>${pctCell(dayRates.strikeRate)}</td><td>${pctCell(dayRates.spareRate)}</td><td>${pctCell(dayRates.splitRate)}</td>` : ""}${league ? "<td></td>" : ""}</tr></tfoot>`;
+  const foot = `<tfoot><tr>${league ? "<td></td>" : ""}<td>各局均分</td>${gameAvgs}<td>${sum(dayAll)}</td><td>${fmt(sum(dayAll) / dayAll.length)}</td>${hasFr ? `<td>${pctCell(dayRates.strikeRate)}</td><td>${pctCell(dayRates.spareRate)}</td><td>${pctCell(dayRates.splitRate)}</td>` : ""}</tr></tfoot>`;
   const key = keyOf(s);
   return `<details class="session" data-day="${esc(key)}" ${openDays.has(key) ? "open" : ""}>
     <summary class="session-head"><span class="chev" aria-hidden="true"></span><h3><span class="d-full">${esc(s.date)}</span><span class="d-short">${esc(s.date.slice(5).split("-").map(Number).join("/"))}</span></h3><span class="sh-tag">${modeTag(s.mode)}</span><span class="sh-place">${esc(s.note) || '<span class="muted">—</span>'}</span><span class="sh-num">${rows.length} 人</span><span class="sh-num">${Math.max(0, ...rows.map((r) => valid(r.a).length))} 局</span><span class="sh-edit"><button type="button" class="edit-only" data-edit="${idx}">編輯</button></span></summary>
