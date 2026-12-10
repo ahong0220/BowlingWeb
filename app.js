@@ -466,7 +466,7 @@ function placesOf(s) {
   return res;
 }
 // 競賽積分：五人階梯賽打完後，依最終排名第 1～5 名給分（由成績即時計算，不另外存）
-const LADDER_POINTS = [20, 15, 10, 0, -10];
+const LADDER_POINTS = [20, 15, 10, 5, 0];
 const signed = (v) => (v < 0 ? String(v) : `+${v}`);
 const ptCell = (v) => (v == null ? `<span class="muted">—</span>` : signed(v));
 function pointsMap(sessions) {
