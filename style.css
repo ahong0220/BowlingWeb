@@ -812,6 +812,8 @@ table.ladder td.win .ln { color: var(--volt); }
 table.ladder td.win .ln::before { content: "▲ "; font-size: .65rem; }
 table.ladder td.lose .ln::before { content: "▼ "; font-size: .65rem; color: var(--red); }
 table.ladder td.l-final { text-align: left; white-space: nowrap; }
+table.ladder td.l-pts { font: 600 .95rem var(--num); color: var(--volt); min-width: 60px; }
+table.ladder td.l-pts.neg { color: var(--red); }
 table.ladder td.lc-none { color: var(--faint); }
 @media (max-width: 600px) {
   .seeds-grid { grid-template-columns: 1fr; gap: 6px; }
