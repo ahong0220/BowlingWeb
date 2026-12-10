@@ -418,7 +418,7 @@ function ladderHtml(s, pick = false) {   // pick：群組畫面，點選手的�
     const win = k2 >= 0 && !upper(rec, i) && upper(next, k2);
     const lose = k2 >= 0 && upper(rec, i) && !upper(next, k2);
     const tb = (inA || inB) && s.format.ties?.[`${g}${inA ? "A" : "B"}`]?.[n];
-    const sc = inA || inB ? (typeof v === "number" ? `${v}${b ? `<small>+${b}</small>` : ""}${tb ? `<small class="tb">加賽 ${tb.join("/")}</small>` : ""}` : "…") : "輪空";
+    const sc = (typeof v === "number" ? `${v}${b ? `<small>+${b}</small>` : ""}${tb ? `<small class="tb">加賽 ${tb.join("/")}</small>` : ""}` : "…");
     const pk = pick ? ` data-gpick="${esc(keyOf(s))}" data-gpn="${esc(n)}" title="輸入 ${esc(n)} 的分數"` : "";
     return `<td class="${cls}${win ? " win" : ""}${lose ? " lose" : ""}${pick ? " pick" : ""}"${pk}><span class="ln">${esc(n)}</span><span class="ls">${sc}</span></td>`;
   };
