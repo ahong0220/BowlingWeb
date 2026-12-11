@@ -560,22 +560,12 @@ function standings(stats) {
   return [...map.values()].sort((a, b) => b.points - a.points || (avg.get(b.name) || 0) - (avg.get(a.name) || 0));
 }
 
-/* ---------- 競賽跑馬燈 ---------- */
+/* ---------- 競賽跑馬燈（戰報）：把四格重點放在跑馬燈上，點一下看完整排名 ---------- */
 let tickerHtml = "", tickerPaused = false;
-function renderTicker(st) {
+function renderTicker(cards) {
   const el = $("#ticker");
-  const items = st.map((x) => {
-    const mv = x.prev == null || x.prev === x.rank ? "" : x.prev > x.rank
-      ? `<i class="tk-up">▲${x.prev - x.rank}</i>` : `<i class="tk-down">▼${x.rank - x.prev}</i>`;
-    return `<a class="tk-item${x.rank === 1 ? " lead" : ""}" href="#p=${encodeURIComponent(x.name)}"><span class="tk-rk">${x.rank}</span><span class="tk-n">${esc(x.name)}</span><b>${x.points}</b><span class="tk-u">分</span>${mv}${x.delta != null ? `<span class="tk-d">上場 ${signed(x.delta)}</span>` : ""}</a>`;
-  });
-  const champs = byPoints() ? seasonChamps() : [];
-  if (champs.length) items.push(`<span class="tk-item tk-news"><em>第 ${champs.length} 季冠軍</em><strong>${esc(champs[0].n)}</strong></span>`);
-  const finals = st.length ? ladderFinals() : [], last = finals[finals.length - 1];
-  if (last) items.push(`<span class="tk-item tk-news"><em>最新戰報</em>${esc(last.s.date.slice(5).replace("-", "/"))}${last.s.note ? ` ${esc(last.s.note)}` : ""}　積分賽第一名 <strong>${esc(last.final[0])}</strong></span>`);
-  const html = items.join("");
+  const html = cards.map(([l, v, sub], i) => `<button type="button" class="tk-item" data-focus="${i}" title="查看排名"><span class="tk-l">${l}</span><b>${v}</b><span class="tk-d">${sub}</span></button>`).join("");
   el.hidden = !html;
-  el.querySelector(".tk-label").textContent = st.length ? "積分暫排" : "賽季冠軍";
   if (html === tickerHtml) return;   // 內容沒變就不重畫，跑馬燈才不會跳回開頭
   tickerHtml = html;
   layoutTicker();
@@ -586,7 +576,7 @@ function layoutTicker() {
   track.innerHTML = `<div class="tk-group">${tickerHtml}</div>`;
   const one = track.firstChild.getBoundingClientRect().width || 600;
   const k = Math.max(1, Math.ceil(el.clientWidth / one));   // 內容不夠長就重複，捲動時才不會出現空白
-  const copy = (first) => `<div class="tk-group">${Array.from({ length: k }, (_, i) => first && !i ? tickerHtml : `<div class="tk-copy" aria-hidden="true">${tickerHtml.replaceAll("<a ", '<a tabindex="-1" ')}</div>`).join("")}</div>`;
+  const copy = (first) => `<div class="tk-group">${Array.from({ length: k }, (_, i) => first && !i ? tickerHtml : `<div class="tk-copy" aria-hidden="true">${tickerHtml.replaceAll("<button ", '<button tabindex="-1" ')}</div>`).join("")}</div>`;
   track.innerHTML = copy(true) + copy(false);
   track.style.animationDuration = `${Math.max(8, (one * k) / 35)}s`;
 }
@@ -660,12 +650,9 @@ function renderAll() {
   const st = byPoints() ? standings(stats) : [];
   document.body.classList.toggle("arena", byPoints());
   // 一個賽季＝積分賽（暫時排名）＋淘汰賽（決定賽季冠軍）
-  const champs = byPoints() ? seasonChamps() : [], onStep = byPoints() && seasonOf(data.sessions).some(isStep);
-  const battle = st.length || champs.length || onStep;
-  $("#secFocus").textContent = battle ? `第 ${champs.length + 1} 季・${onStep ? "淘汰賽進行中" : "積分賽"}` : "本月焦點";
-  $("#secRank").textContent = st.length ? "積分暫時排名" : "生涯統計";
+  const onStep = byPoints() && seasonOf(data.sessions).some(isStep);
+  $("#secRank").textContent = st.length ? `第 ${seasonChamps().length + 1} 季・${onStep ? "淘汰賽進行中" : "積分暫時排名"}` : "生涯統計";
   renderSummary(st);
-  renderTicker(st);
   renderRanking(stats);
   renderMonths();
   $("#playerList").innerHTML = stats.map((p) => `<option value="${esc(p.name)}">`).join("");
@@ -674,7 +661,7 @@ function renderAll() {
 // 最上方卡片：以最近一個有紀錄的月份為準
 function renderSummary(st = []) {
   const el = $("#summary");
-  if (!data.sessions.length) { el.innerHTML = ""; $("#curMonth").innerHTML = ""; return; }
+  if (!data.sessions.length) { el.innerHTML = ""; $("#curMonth").innerHTML = ""; renderTicker([]); return; }
   const m = data.sessions[0].date.slice(0, 7); // sessions 由新到舊
   $("#curMonth").innerHTML = `<span class="yr">${m.slice(0, 4)}</span><b>${+m.slice(5)}</b><span class="mo">月</span>`;
   const sess = data.sessions.filter((s) => s.date.startsWith(m));
@@ -760,6 +747,9 @@ function renderSummary(st = []) {
     cards.splice(drop, 1); focusLists.splice(drop, 1);
     cards.unshift(card); focusLists.unshift(list);
   }
+  // 競賽模式的四格改由跑馬燈顯示
+  renderTicker(byPoints() ? cards : []);
+  if (byPoints()) { el.innerHTML = ""; return; }
   el.innerHTML = cards.map(([l, v, sub, cls], i) =>
     `<div class="card focus-card" data-focus="${i}" role="button" tabindex="0" title="查看排名"><div class="label">${l}<span class="focus-more">${focusLists[i].sub ? "排名" : "前 10"} ›</span></div><div class="value ${cls}">${v}</div><div class="sub">${sub}</div></div>`).join("");
 }

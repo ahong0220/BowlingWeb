@@ -850,27 +850,14 @@ table.ladder td.pick:hover { outline: 1.5px solid var(--volt); outline-offset: -
 .tk-track { display: flex; width: max-content; height: 100%; animation: tkRun 30s linear infinite; }
 .tk-group, .tk-copy { display: flex; flex: none; height: 100%; }
 @keyframes tkRun { to { transform: translateX(-50%); } }
-.tk-view:has(a:focus-visible) .tk-track, .ticker.paused .tk-track { animation-play-state: paused; }
+.tk-view:has(:focus-visible) .tk-track, .ticker.paused .tk-track { animation-play-state: paused; }
 @media (hover: hover) { .tk-view:hover .tk-track { animation-play-state: paused; } }
-.tk-item { flex: none; display: flex; align-items: center; gap: 9px; padding: 0 26px; white-space: nowrap; color: var(--text); text-decoration: none; border-right: 1px solid var(--line); font-size: .95rem; }
-a.tk-item:hover { background: rgba(212,255,58,.08); }
-.tk-rk { font: 600 .8rem var(--num); color: var(--muted); min-width: 22px; height: 22px; line-height: 22px; text-align: center; border-radius: 6px; background: rgba(255,255,255,.08); }
-.tk-item.lead .tk-rk { background: var(--volt); color: #0a0a0b; }
-.tk-n { font-weight: 500; }
-.tk-item b { font: 700 1.3rem var(--num); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
-.tk-item.lead b { color: var(--volt); }
-.tk-u, .tk-d { color: var(--muted); font-size: .8rem; }
-.tk-u { margin-left: -5px; }
-.tk-item i { font: 600 .75rem var(--num); }
-.tk-up { color: var(--volt); }
-.tk-down { color: var(--red); }
-.tk-news em { font-style: normal; font-weight: 600; font-size: .78rem; color: var(--orange); border: 1px solid rgba(255,159,10,.45); border-radius: 6px; padding: 1px 7px; }
-.tk-news strong { color: var(--volt); font-weight: 600; }
+button.tk-item { flex: none; border: 0; border-radius: 0; background: none; height: 100%; font-family: var(--zh); font-weight: 400; cursor: pointer; display: flex; align-items: center; gap: 9px; padding: 0 26px; white-space: nowrap; color: var(--text); text-decoration: none; border-right: 1px solid var(--line); font-size: .95rem; }
+button.tk-item:hover { background: rgba(212,255,58,.08); }
+.tk-item b { color: var(--volt); font: 700 1.3rem var(--num); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.tk-d { color: var(--muted); font-size: .8rem; }
 .tk-pause { flex: none; width: 48px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: .75rem; cursor: pointer; }
 .tk-pause:hover { color: var(--text); }
-.ticker:not([hidden]) + main > h2.sec:first-child { margin-top: 36px; }
-body.arena #summary .card:first-child .value { color: var(--volt); }
-body.arena #summary .card:nth-child(4) .value { color: var(--text); }
 .form { display: inline-flex; gap: 4px; }
 .form i { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font: 600 .75rem var(--num); background: rgba(255,255,255,.07); color: var(--muted); }
 .form i.f1 { background: var(--volt); color: #0a0a0b; }
@@ -879,7 +866,7 @@ body.arena #summary .card:nth-child(4) .value { color: var(--text); }
 @media (max-width: 600px) {
   .ticker { height: 46px; margin-top: 18px; }
   .tk-label { font-size: .85rem; padding-right: 24px; }
-  .tk-item { padding: 0 18px; font-size: .88rem; gap: 7px; }
+  button.tk-item { padding: 0 18px; font-size: .88rem; gap: 7px; }
   .tk-pause { width: 44px; }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -897,3 +884,8 @@ table.ladder.step td.st-win { background-color: rgba(212,255,58,.22); }
 table.ladder.step td.st-win .ln { color: var(--volt); }
 .st-champ { margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--volt); color: #0a0a0b; font-size: .72rem; font-weight: 600; }
 .title-cup { color: var(--volt); font-weight: 600; white-space: nowrap; }
+.tk-l { color: var(--muted); font-size: .85rem; }
+.tk-item b .unit { font-size: .8rem; margin-left: 3px; }
+.tk-item .tk-d b { font-size: inherit; color: var(--text); letter-spacing: 0; }
+body.arena .focus-sec, body.arena #summary { display: none; }
+body.arena .focus-sec ~ section h2.sec { margin-top: 36px; }
