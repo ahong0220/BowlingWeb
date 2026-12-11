@@ -527,7 +527,7 @@ function layoutTicker() {
   const k = Math.max(1, Math.ceil(el.clientWidth / one));   // 內容不夠長就重複，捲動時才不會出現空白
   const copy = (first) => `<div class="tk-group">${Array.from({ length: k }, (_, i) => first && !i ? tickerHtml : `<div class="tk-copy" aria-hidden="true">${tickerHtml.replaceAll("<a ", '<a tabindex="-1" ')}</div>`).join("")}</div>`;
   track.innerHTML = copy(true) + copy(false);
-  track.style.animationDuration = `${Math.max(8, (one * k) / 55)}s`;
+  track.style.animationDuration = `${Math.max(8, (one * k) / 35)}s`;
 }
 $("#tkPause").onclick = () => {
   tickerPaused = !tickerPaused;
