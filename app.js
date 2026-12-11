@@ -589,8 +589,6 @@ $("#tkPause").onclick = () => {
 let tickerW = innerWidth;
 addEventListener("resize", () => { if (innerWidth !== tickerW) { tickerW = innerWidth; layoutTicker(); } });
 
-// 近 5 場名次的小圓點（左舊右新）
-const formHtml = (form) => form?.length ? `<span class="form">${form.slice(-5).map((p) => `<i class="f${p}">${p}</i>`).join("")}</span>` : numCell(null);
 // 競賽模式的排行榜以積分排序
 const byPoints = () => viewMode === "league";
 const lastBonus = (n) => allSessions.find((s) => s.mode === "league" && n in s.scores)?.bonus[n] ?? "";
@@ -649,9 +647,7 @@ function renderAll() {
   const stats = playerStats();
   const st = byPoints() ? standings(stats) : [];
   document.body.classList.toggle("arena", byPoints());
-  // 一個賽季＝積分賽（暫時排名）＋淘汰賽（決定賽季冠軍）
-  const onStep = byPoints() && seasonOf(data.sessions).some(isStep);
-  $("#secRank").textContent = st.length ? `第 ${seasonChamps().length + 1} 季・${onStep ? "淘汰賽進行中" : "積分暫時排名"}` : "生涯統計";
+  $("#secRank").textContent = st.length ? "積分排名" : "生涯統計";
   renderSummary(st);
   renderRanking(stats);
   renderMonths();
@@ -817,11 +813,11 @@ const pctCell = (v) => (v == null ? `<span class="muted">—</span>` : `${fmt(v)
 
 function renderRanking(stats) {
   const st = byPoints() ? new Map(standings(stats).map((x) => [x.name, x])) : new Map();
-  stats.forEach((p) => { const x = st.get(p.name); Object.assign(p, { wins: x?.wins ?? null, played: x?.played ?? null, form: x?.form }); });
+  stats.forEach((p) => { const x = st.get(p.name); Object.assign(p, { wins: x?.wins ?? null }); });
   const champs = byPoints() ? seasonChamps() : [];
   if (champs.length) stats.forEach((p) => p.titles = champs.filter((x) => x.n === p.name).length);
   const titleCol = champs.length ? [["titles", "賽季冠軍"]] : [];
-  const cols = byPoints() ? [COLS[0], ["points", "積分"], ["wins", "單場第一"], ["played", "場次"], ["", "近 5 場"], ...titleCol, ...COLS.slice(1)] : COLS;
+  const cols = byPoints() ? [COLS[0], ["points", "積分"], ["wins", "單場第一"], ...titleCol, ...COLS.slice(1)] : COLS;
   if (!cols.some(([k]) => k === sortKey) || (sortKey === "points" && stats.every((p) => p.points == null))) { sortKey = "avg"; sortDir = -1; }
   const t = $("#ranking");
   if (!stats.length) { t.innerHTML = `<tr><td class="empty">尚無資料。</td></tr>`; return; }
@@ -855,7 +851,7 @@ function renderRanking(stats) {
     `<thead><tr><th>#</th>${cols.map(([k, l]) => `<th class="${k ? "sortable" : ""} ${k === sortKey ? "sorted" : ""}" data-k="${k}">${l}${k === sortKey ? (sortDir < 0 ? " ▼" : " ▲") : ""}</th>`).join("")}</tr></thead><tbody>` +
     stats.map((p, i) => `<tr class="${isTop(p) ? "top1" : ""}"><td>${bestFirst && p[sortKey] != null ? medal(place(i) - 1) : `<span class="rk">${p[sortKey] == null ? "—" : place(i)}</span>`}</td>
       <td style="text-align:left">${plink(p.name)}</td>
-      ${byPoints() ? cell(p, "points", numCell(p.points)) + cell(p, "wins", numCell(p.wins)) + cell(p, "played", numCell(p.played)) + `<td>${formHtml(p.form)}</td>` + (champs.length ? cell(p, "titles", p.titles ? `<span class="title-cup">🏆 ${p.titles}</span>` : numCell(null)) : "") : ""}
+      ${byPoints() ? cell(p, "points", numCell(p.points)) + cell(p, "wins", numCell(p.wins)) + (champs.length ? cell(p, "titles", p.titles ? `<span class="title-cup">🏆 ${p.titles}</span>` : numCell(null)) : "") : ""}
       <td class="bar ${sortKey === "avg" && isTop(p) ? "best" : "strong"}" style="--w:${barW(p.avg, bestAvg)}">${fmt(p.avg)}</td>
       ${cell(p, "count", p.count)}
       ${cell(p, "high", p.high)}${cell(p, "bestSeries", p.bestSeries)}${cell(p, "strikeRate", pctCell(p.strikeRate))}${cell(p, "spareRate", pctCell(p.spareRate))}${cell(p, "splitRate", pctCell(p.splitRate))}${cell(p, "clean", numCell(p.clean))}

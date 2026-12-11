@@ -858,11 +858,6 @@ button.tk-item:hover { background: rgba(212,255,58,.08); }
 .tk-d { color: var(--muted); font-size: .8rem; }
 .tk-pause { flex: none; width: 48px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: .75rem; cursor: pointer; }
 .tk-pause:hover { color: var(--text); }
-.form { display: inline-flex; gap: 4px; }
-.form i { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font: 600 .75rem var(--num); background: rgba(255,255,255,.07); color: var(--muted); }
-.form i.f1 { background: var(--volt); color: #0a0a0b; }
-.form i.f2 { background: rgba(212,255,58,.22); color: var(--volt); }
-.form i.f3 { background: rgba(255,255,255,.16); color: var(--text); }
 @media (max-width: 600px) {
   .ticker { height: 46px; margin-top: 18px; }
   .tk-label { font-size: .85rem; padding-right: 24px; }
