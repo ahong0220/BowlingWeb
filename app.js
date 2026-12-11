@@ -815,12 +815,8 @@ const pctCell = (v) => (v == null ? `<span class="muted">—</span>` : `${fmt(v)
 
 function renderRanking(stats) {
   const st = byPoints() ? new Map(standings(stats).map((x) => [x.name, x])) : new Map();
+  if (st.size) stats = playerStats(seasonOf(data.sessions));   // 積分排名：所有欄位只算本季
   stats.forEach((p) => { const x = st.get(p.name); Object.assign(p, { wins: x?.wins ?? null }); });
-  // 積分排名的均分只算本季（競賽模式）
-  if (st.size) {
-    const cur = new Map(playerStats(seasonOf(data.sessions)).map((p) => [p.name, p.avg]));
-    stats.forEach((p) => p.avg = cur.get(p.name) ?? null);
-  }
   const champs = byPoints() ? seasonChamps() : [];
   if (champs.length) stats.forEach((p) => p.titles = champs.filter((x) => x.n === p.name).length);
   const titleCol = champs.length ? [["titles", "賽季冠軍"]] : [];
@@ -860,7 +856,7 @@ function renderRanking(stats) {
     stats.map((p, i) => `<tr class="${isTop(p) ? "top1" : ""}"><td>${bestFirst && p[sortKey] != null ? medal(place(i) - 1) : `<span class="rk">${p[sortKey] == null ? "—" : place(i)}</span>`}</td>
       <td style="text-align:left">${plink(p.name)}</td>
       ${byPoints() ? cell(p, "points", numCell(p.points)) + cell(p, "wins", numCell(p.wins)) + (champs.length ? cell(p, "titles", p.titles ? `<span class="title-cup">🏆 ${p.titles}</span>` : numCell(null)) : "") : ""}
-      <td class="bar ${sortKey === "avg" && isTop(p) ? "best" : "strong"}" style="--w:${p.avg == null ? 0 : barW(p.avg, bestAvg)}">${p.avg == null ? numCell(null) : fmt(p.avg)}</td>
+      <td class="bar ${sortKey === "avg" && isTop(p) ? "best" : "strong"}" style="--w:${barW(p.avg, bestAvg)}">${fmt(p.avg)}</td>
       ${cell(p, "count", p.count)}
       ${cell(p, "high", p.high)}${cell(p, "bestSeries", p.bestSeries)}${cell(p, "strikeRate", pctCell(p.strikeRate))}${cell(p, "spareRate", pctCell(p.spareRate))}${cell(p, "splitRate", pctCell(p.splitRate))}${cell(p, "clean", numCell(p.clean))}
       ${cell(p, "over200", p.over200)}${cell(p, "over250", p.over250)}</tr>`).join("") + "</tbody>";
@@ -1715,7 +1711,11 @@ function syncFormat() {
   $("#edFmtRow").hidden = !league;
   edStep = league && edSize === "5s";
   edLadder = league && (edSize === "5" || edStep);
-  $("#edSize").value = String(edSize);
+  // 選單只有五人賽制；編輯以前其他人數的競賽時，補上原本的選項
+  const sel = $("#edSize");
+  sel.querySelectorAll("[data-old]").forEach((o) => o.remove());
+  if (edSize && ![...sel.options].some((o) => o.value === edSize)) sel.insertAdjacentHTML("beforeend", `<option value="${esc(edSize)}" data-old>${esc(edSize)} 人</option>`);
+  sel.value = edSize;
   const isNew = !editingSession;
   $("#editor").classList.toggle("need-size", league && isNew && !edSize);
   $("#edFmtNote").textContent = !league ? "" : !edSize ? (isNew ? "請先選擇競賽人數" : "")
