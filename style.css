@@ -884,3 +884,21 @@ table.ladder.step td.st-win .ln { color: var(--volt); }
 .tk-item .tk-d b { font-size: inherit; color: var(--text); letter-spacing: 0; }
 body.arena .focus-sec, body.arena #summary { display: none; }
 body.arena .focus-sec ~ section h2.sec { margin-top: 36px; }
+
+/* 淘汰賽：同時輸入兩位選手的 10 格 */
+.duel-btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 2px 10px; }
+.duel-btns button { padding: 8px 16px; font-size: .9rem; }
+.duel-side { padding: 10px; border: 1px solid var(--line); border-radius: 14px; cursor: pointer; }
+.duel-side + .duel-side { margin-top: 10px; }
+.duel-side.on { border-color: var(--volt); background: rgba(212,255,58,.05); }
+.duel-h { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; min-height: 30px; }
+.duel-n { font-weight: 600; }
+.duel-now { font-size: .72rem; font-weight: 600; color: #0a0a0b; background: var(--volt); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+.frame-dialog .duel-h label.duel-b { margin: 0 0 0 auto; display: flex; flex-direction: row; align-items: center; gap: 6px; font-size: .8rem; color: var(--muted); white-space: nowrap; }
+.frame-dialog .duel-h .duel-b input { width: 52px; margin: 0; padding: 4px 6px; text-align: center; font: 500 .9rem var(--num); }
+.frame-dialog.duel .duel-h .fr-total { min-width: 76px; text-align: right; }
+@media (max-width: 600px) {
+  .duel-side { padding: 8px; }
+  .frame-dialog.duel .fr-hint { display: none; }
+  .frame-dialog.duel .fr-pad button { padding: 10px 0; }
+}

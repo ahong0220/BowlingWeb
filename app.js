@@ -460,7 +460,9 @@ function stepHtml(s, pick) {
     return `<td class="st-cell${cls}${pk ? " pick" : ""}"${pk}><span class="ln">${esc(n)}</span><span class="ls">${sc}</span></td>`;
   };
   const rows = [0, 1, 2, 3, 4].map((i) => `<tr><th>${i + 1}</th>${[0, 1, 2, 3].map((g) => cell(i, g)).join("")}<td class="l-final">${L.final ? `${medal(i)} ${plink(L.final[i])}${i === 0 ? ' <span class="st-champ">賽季冠軍</span>' : ""}` : '<span class="muted">—</span>'}</td></tr>`).join("");
-  return `<div class="ladder-box"><div class="ladder-title">五人淘汰賽 <span class="hint">從第四、五名開始，勝者往上挑戰下一位，G4 勝者就是賽季冠軍</span></div>${tieNoteHtml(s, L.games[L.games.length - 1])}
+  // 群組畫面：每一局的對戰按鈕，一次輸入兩位選手的 10 格
+  const duels = pick ? `<div class="duel-btns">${L.games.map((rec, g) => `<button type="button" class="edit-only${rec.done ? "" : " primary"}" data-duel="${esc(keyOf(s))}" data-dg="${g}">G${g + 1}　${esc(rec.names[0])} vs ${esc(rec.names[1])}</button>`).join("")}</div>` : "";
+  return `<div class="ladder-box"><div class="ladder-title">五人淘汰賽 <span class="hint">從第四、五名開始，勝者往上挑戰下一位，G4 勝者就是賽季冠軍</span></div>${tieNoteHtml(s, L.games[L.games.length - 1])}${duels}
     <div class="table-wrap"><table class="ladder step stick1"><thead><tr><th>排名</th>${[1, 2, 3, 4].map((g) => `<th>G${g}</th>`).join("")}<th>最終名次</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 // 每日紀錄上方的賽程表（列＝位置、欄＝G1–G6，與賽制圖相同的排法）
@@ -1459,12 +1461,97 @@ function openFrameEditor(ri, gi, row = edRows[ri], redraw = drawGrid) {
   const g = row.frames?.[gi];
   const { fr, sp } = g ? rollsToFrames(g) : { fr: Array.from({ length: 10 }, () => []), sp: new Set() };
   frEdit = { ri, gi, fr, sp, cur: firstHole(fr), row, redraw };
+  duel = null;
+  $("#frameDlg").classList.remove("duel");
   $("#frTitle").textContent = `${row.name.trim() || "選手"}・第 ${gi + 1} 局`;
   $("#frClear").hidden = !g;
   $("#frError").textContent = "";
   drawFrameEditor();
   $("#frameDlg").showModal();
 }
+/* 對戰輸入：同一局的兩位選手一起輸入 10 格。
+   sides 各自有 { name, fr, sp, cur, bonus }，frEdit 指向目前正在輸入的那一位；一格打完自動換另一位 */
+let duel = null;
+function openDuel(s, gi) {
+  const rec = step5(s).games[gi];
+  if (!rec) return;
+  const sides = rec.names.map((name) => {
+    const g = s.frames[name]?.[gi], v = s.scores[name]?.[gi];
+    const { fr, sp } = g ? rollsToFrames(g) : { fr: Array.from({ length: 10 }, () => []), sp: new Set() };
+    const b = s.bonus[name] ?? lastBonus(name);
+    return { name, fr, sp, cur: firstHole(fr), had: !!g, score: !g && typeof v === "number" ? v : null, bonus: b ? String(b) : "" };
+  });
+  duel = { key: keyOf(s), gi, sides, dirty: false, manual: false };
+  frEdit = sides[0];
+  duelNext();
+  $("#frTitle").textContent = `淘汰賽 G${gi + 1}`;
+  $("#frClear").hidden = true;
+  $("#frError").textContent = "";
+  $("#frameDlg").classList.add("duel");
+  drawFrameEditor();
+  $("#frameDlg").showModal();
+}
+// 換到該打的人：比較兩人打到第幾格，落後的先；一樣時上面那位先
+function duelNext() {
+  const [a, b] = duel.sides, at = (x) => firstHole(x.fr)?.f ?? 10;
+  frEdit = at(b) < at(a) ? b : a;
+  frEdit.cur = firstHole(frEdit.fr);
+  duel.manual = false;
+}
+function duelSwitch(x) {
+  if (x === frEdit) return;
+  frEdit = x;
+  frEdit.cur = firstHole(x.fr);
+  duel.manual = true;
+}
+// 退格：沒有手動指定選手時，退回整場最後打的那一球（可能是另一位選手的）
+function duelBack() {
+  if (duel.manual || (frEdit.cur && frEdit.fr[frEdit.cur.f][frEdit.cur.j] != null)) return;
+  const last = (x) => x.fr.findLastIndex((a) => a.length), [a, b] = duel.sides;
+  const to = last(b) >= last(a) ? b : a;
+  if (to !== frEdit) { frEdit = to; frEdit.cur = firstHole(to.fr); }
+}
+function drawDuel() {
+  $("#frBoard").innerHTML = duel.sides.map((x, i) => {
+    const on = x === frEdit, sc = scoreFrames(x.fr), any = x.fr.some((a) => a.length);
+    const pts = sc.done ? `總分 <b>${sc.total}</b>` : any ? `MAX <b>${maxScore(x.fr)}</b>` : x.score != null ? `已輸入 <b>${x.score}</b>` : "";
+    return `<div class="duel-side${on ? " on" : ""}" data-side="${i}"><div class="duel-h"><span class="duel-n">${esc(x.name)}</span>${on ? '<span class="duel-now">輸入中</span>' : ""}<label class="duel-b">讓分<input inputmode="numeric" data-db="${i}" value="${esc(x.bonus)}" placeholder="0"></label><span class="fr-total">${pts}</span></div>${boardFrames(x.fr, x.sp, on ? x.cur : null, true)}</div>`;
+  }).join("");
+  $("#frBoard").querySelectorAll("[data-db]").forEach((i) => i.oninput = () => { duel.sides[i.dataset.db].bonus = i.value.trim(); duel.dirty = true; });
+  $("#frTotal").innerHTML = "";
+}
+async function saveDuel() {
+  const err = (m) => { $("#frError").textContent = m; };
+  const jobs = [];
+  for (const x of duel.sides) {
+    const sc = scoreFrames(x.fr), any = x.fr.some((a) => a.length);
+    const hole = x.fr.findIndex((_, k) => !frameDone(x.fr, k));
+    if (!sc.done && x.fr.some((a, k) => k > hole && a.length)) return err(`「${x.name}」第 ${hole + 1} 格還沒填完，後面的格子要等前面填完才能先存。`);
+    const bonus = parseBonus(x.bonus);
+    if (Number.isNaN(bonus)) return err(`「${x.name}」的讓分不正確（須為 0–300 的整數）。`);
+    if (any || x.had) jobs.push({ x, sc, any, bonus });
+  }
+  const d = duel;
+  for (const { x, sc, any, bonus } of jobs) {
+    const s = allSessions.find((y) => keyOf(y) === d.key);   // 每次都用最新資料，只改這一局
+    if (!s) return err("找不到這個群組，可能已被刪除。");
+    const n = Math.max(STEP_GAMES, (s.scores[x.name] || []).length);
+    const scores = Array.from({ length: n }, (_, i) => s.scores[x.name]?.[i] ?? null);
+    const frames = Array.from({ length: n }, (_, i) => s.frames[x.name]?.[i] ?? null);
+    scores[d.gi] = sc.done ? sc.total : null;
+    frames[d.gi] = any ? packFrames(x.fr, x.sp) : null;
+    if (!(await savePlayer({ id: s.id, date: s.date, mode: s.mode }, x.name, scores, frames.some(Boolean) ? frames : null, bonus || null))) return;
+  }
+  d.dirty = false;
+  $("#frameDlg").close();
+}
+const duelLeave = () => !duel?.dirty || confirm("剛剛輸入的 10 格還沒儲存，確定要關閉嗎？");
+document.addEventListener("click", (e) => {
+  const b = e.target.closest("[data-duel]");
+  if (!b) return;
+  const s = allSessions.find((x) => keyOf(x) === b.dataset.duel);
+  if (s) openDuel(s, +b.dataset.dg);
+});
 // 開花的對象：游標所在那一球（已填）或剛輸入的上一球
 function splitTarget() {
   const { fr, cur } = frEdit;
@@ -1485,15 +1572,18 @@ function tidyFrame(f) {
   for (const key of [...sp]) { const [x, y] = key.split(":").map(Number); if (!splitOk(fr, { f: x, j: y })) sp.delete(key); }
 }
 function drawFrameEditor() {
-  const { fr, sp, cur } = frEdit, sc = scoreFrames(fr);
-  $("#frBoard").innerHTML = boardFrames(fr, sp, cur, true);
-  $("#frTotal").innerHTML = `MAX <b>${maxScore(fr)}</b>`;
+  const { fr, sp, cur } = frEdit;
+  if (duel) drawDuel();
+  else {
+    $("#frBoard").innerHTML = boardFrames(fr, sp, cur, true);
+    $("#frTotal").innerHTML = `MAX <b>${maxScore(fr)}</b>`;
+  }
   const st = cur ? ballState(fr, cur.f, cur.j) : { ok: false };
   const tgt = splitTarget();
   document.querySelectorAll("#frPad [data-k]").forEach((btn) => {
     const k = btn.dataset.k;
     let ok;
-    if (k === "back") ok = fr.some((a) => a.length);
+    if (k === "back") ok = (duel && !duel.manual ? duel.sides : [frEdit]).some((x) => x.fr.some((a) => a.length));
     else if (k === "split") ok = splitOk(fr, tgt);
     else if (!st.ok) ok = false;
     else if (k === "X") ok = st.fresh;
@@ -1502,10 +1592,12 @@ function drawFrameEditor() {
     btn.disabled = !ok;
     if (k === "split") btn.classList.toggle("on", !!tgt && sp.has(`${tgt.f}:${tgt.j}`));
   });
-  $("#frDone").disabled = !fr.some((a) => a.length);
-  $("#frDone").textContent = sc.done ? "完成" : "先存到這裡";
+  const sides = duel ? duel.sides : [frEdit];
+  $("#frDone").disabled = !sides.some((x) => x.had || x.fr.some((a) => a.length));
+  $("#frDone").textContent = sides.every((x) => scoreFrames(x.fr).done) ? "完成" : "先存到這裡";
 }
 function frameKey(k) {
+  if (duel) { duel.dirty = true; if (k === "back") duelBack(); }
   const e = frEdit, { fr, sp } = e;
   if (k === "back") {
     let p = e.cur;
@@ -1532,6 +1624,7 @@ function frameKey(k) {
     tidyFrame(f);
     // 輸入後跳到下一個還沒填的球（從頭找第一個空位）
     e.cur = firstHole(fr);
+    if (duel) { duel.manual = false; if (frameDone(fr, f)) duelNext(); }   // 這一格打完，換另一位選手
   }
   drawFrameEditor();
 }
@@ -1541,6 +1634,12 @@ $("#frPad").addEventListener("click", (e) => {
 });
 // 點計分板：點某一球就跳到那一球；點格子其他地方就跳到該格第一球
 $("#frBoard").addEventListener("click", (e) => {
+  if (e.target.closest(".duel-b")) return;
+  const side = duel && e.target.closest("[data-side]");
+  if (side && duel.sides[side.dataset.side] !== frEdit) {   // 點另一位選手：換成輸入他的
+    duelSwitch(duel.sides[side.dataset.side]);
+    if (!e.target.closest(".fb[data-f]")) return drawFrameEditor();
+  }
   const { fr } = frEdit;
   const cell = e.target.closest("[data-j]"), box = e.target.closest(".fb[data-f]");
   if (!box) return;
@@ -1549,9 +1648,11 @@ $("#frBoard").addEventListener("click", (e) => {
   if (!ballState(fr, f, j).ok) j = Math.min(fr[f].length, j);          // 不能跳過前面還沒填的球
   while (j > 0 && !ballState(fr, f, j).ok) j--;
   frEdit.cur = { f, j };
+  if (duel) duel.manual = true;
   drawFrameEditor();
 });
 $("#frameDlg").addEventListener("keydown", (e) => {
+  if (e.target.matches("input")) return;
   const map = { x: "X", X: "X", "/": "/", "-": "0", Backspace: "back", s: "split", S: "split" };
   const k = /^[0-9]$/.test(e.key) ? e.key : map[e.key];
   if (!k) return;
@@ -1559,7 +1660,8 @@ $("#frameDlg").addEventListener("keydown", (e) => {
   const btn = document.querySelector(`#frPad [data-k="${k}"]`);
   if (btn && !btn.disabled) frameKey(k);
 });
-$("#frCancel").onclick = () => $("#frameDlg").close();
+$("#frCancel").onclick = () => { if (duelLeave()) $("#frameDlg").close(); };
+$("#frameDlg").addEventListener("cancel", (e) => { if (!duelLeave()) e.preventDefault(); });
 $("#frClear").onclick = () => {
   if (!confirm("確定清除這一局的 10 格紀錄？分數會改回手動輸入。")) return;
   const row = frEdit.row;
@@ -1567,17 +1669,22 @@ $("#frClear").onclick = () => {
   $("#frameDlg").close();
   frEdit.redraw();
 };
+// 10 格資料轉成存檔格式
+function packFrames(fr, sp) {
+  const r = [], s = [];
+  fr.forEach((a, f) => a.forEach((v, j) => { if (sp.has(`${f}:${j}`)) s.push(r.length); r.push(v); }));
+  return { r, s };
+}
 $("#frDone").onclick = () => {
+  if (duel) { saveDuel(); return; }
   const { fr, sp } = frEdit, sc = scoreFrames(fr);
   if (!sc.done) {   // 還沒打完：可以先存，但要從第 1 格連續填，中間不能空格
     const hole = fr.findIndex((_, k) => !frameDone(fr, k));
     if (fr.some((a, k) => k > hole && a.length)) { $("#frError").textContent = `第 ${hole + 1} 格還沒填完，後面的格子要等前面填完才能先存。`; return; }
   }
-  const r = [], s = [];
-  fr.forEach((a, f) => a.forEach((v, j) => { if (sp.has(`${f}:${j}`)) s.push(r.length); r.push(v); }));
   const row = frEdit.row;
   row.frames = row.frames || [];
-  row.frames[frEdit.gi] = { r, s };
+  row.frames[frEdit.gi] = packFrames(fr, sp);
   row.scores[frEdit.gi] = sc.done ? String(sc.total) : "";
   $("#frameDlg").close();
   frEdit.redraw();
@@ -2078,7 +2185,7 @@ function renderGroups() {
       <span class="grp-place">${esc(s.note) || '<span class="muted">—</span>'}</span>
       <span class="grp-who">${names.length ? `已輸入 ${names.length} 人：${names.map(esc).join("、")}` : '<span class="muted">還沒有人輸入</span>'}</span>
       <span class="grp-act"><button type="button" class="primary" data-gentry="${esc(keyOf(s))}">輸入我的分數</button><button type="button" data-gedit="${esc(keyOf(s))}">編輯全部／完成</button></span>
-      ${isLadder(s) ? `<div class="grp-ladder">${ladderHtml(s, true)}<p class="hint">點賽程表上選手的格子，可以直接輸入他的分數。</p></div>` : ""}
+      ${isLadder(s) ? `<div class="grp-ladder">${ladderHtml(s, true)}<p class="hint">${isStep(s) ? "按上面的對戰按鈕，可以同時輸入兩位選手的 10 格；" : ""}點賽程表上選手的格子，可以直接輸入他的分數。</p></div>` : ""}
     </div>`;
   }).join("") : "";
   const find = (k) => allSessions.find((s) => keyOf(s) === k);
