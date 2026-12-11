@@ -940,3 +940,15 @@ body.arena .focus-sec ~ section h2.sec { margin-top: 36px; }
 .dc-wait { color: var(--muted); font-size: .85rem; }
 .dc .dc-wait { text-align: center; margin: auto 0; padding: 8px 0; }
 .duel-tap { font-size: .72rem; color: var(--muted); border: 1px solid var(--line-2); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }
+
+/* 統一輸入 */
+.uni { flex: 1 1 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 8px 0; }
+.uni-l { font-size: .85rem; color: var(--muted); margin-right: 2px; }
+.uni button { padding: 7px 14px; font-size: .88rem; }
+.duel-side.mini { padding: 6px 10px; }
+.duel-side.mini .duel-h { margin: 0; }
+.duel-side.mini .fr-total { margin-left: auto; }
+.duel-side.mini .fr-total b { font-size: 1.05rem; }
+.frame-dialog.duel .duel-h .fr-total:nth-child(3) { margin-left: auto; }
+.frame-dialog.duel .duel-side + .duel-side { margin-top: 8px; }
+.duel-add { width: 100%; margin-top: 8px; min-height: 42px; }
