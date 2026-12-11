@@ -426,7 +426,7 @@ function ladderHtml(s, pick = false) {   // pick：群組畫面，點選手的�
   const last = L.games[L.games.length - 1];
   const tieNote = (last?.ties || []).map((t) => `<div class="tie-note">⚠ G${t.g + 1} ${t.grp === "A" ? "捉對" : "三人組"}同分：${t.names.map(esc).join("、")}，需要一球加賽
     <button type="button" class="edit-only" data-tie="${esc(keyOf(s))}" data-tie-key="${t.key}" data-tie-names="${esc(JSON.stringify(t.names))}">輸入加賽結果</button></div>`).join("");
-  return `<div class="ladder-box"><div class="ladder-title">五人階梯賽 <span class="hint">綠＝捉對、紅＝三人組、灰＝輪空；▲ 下一局升到上組、▼ 下一局降到下組；分數為原始成績+讓分，比讓分後分數，同分時一球加賽</span></div>${tieNote}
+  return `<div class="ladder-box"><div class="ladder-title">五人階梯賽 <span class="hint">綠＝A組、紅＝B組、灰＝輪空；▲ 下一局升到上組、▼ 下一局降到下組</span></div>${tieNote}
     <div class="table-wrap"><table class="ladder stick1"><thead><tr><th>位置</th>${LADDER_PLAN.map((_, g) => `<th>G${g + 1}</th>`).join("")}<th>排名</th><th>積分</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 // 選手最近一次競賽的加分（新增紀錄時自動帶入）
