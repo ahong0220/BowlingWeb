@@ -631,7 +631,7 @@ document.addEventListener("keydown", (e) => {
 const COLS = [
   ["name", "選手"], ["avg", "生涯均分"], ["count", "局數"],
   ["high", "最高分"], ["bestSeries", "單日最高總分"],
-  ["strikeRate", "全倒率"], ["spareRate", "補中率"], ["splitRate", "開花率"],
+  ["strikeRate", "全倒率"], ["spareRate", "補中率"], ["splitRate", "開花率"], ["clean", "Clean Game"],
   ["over200", "200+ 局數"], ["over250", "250+ 局數"],
   ["points", "競賽積分"],
 ];
@@ -645,8 +645,10 @@ function rateFields(fgames) {
     strikeRate: t.fresh ? (t.strike / t.fresh) * 100 : null,
     spareRate: t.chance ? (t.spare / t.chance) * 100 : null,
     splitRate: t.fresh ? (t.split / t.fresh) * 100 : null,
+    clean: t.games ? t.clean : null,
   };
 }
+const numCell = (v) => (v == null ? `<span class="muted">—</span>` : v);
 const pctCell = (v) => (v == null ? `<span class="muted">—</span>` : `${fmt(v)}%`);
 
 function renderRanking(stats) {
@@ -678,7 +680,7 @@ function renderRanking(stats) {
       <td style="text-align:left">${plink(p.name)}</td>
       <td class="bar ${sortKey === "avg" && isTop(p) ? "best" : "strong"}" style="--w:${barW(p.avg, bestAvg)}">${fmt(p.avg)}</td>
       ${cell(p, "count", p.count)}
-      ${cell(p, "high", p.high)}${cell(p, "bestSeries", p.bestSeries)}${cell(p, "strikeRate", pctCell(p.strikeRate))}${cell(p, "spareRate", pctCell(p.spareRate))}${cell(p, "splitRate", pctCell(p.splitRate))}
+      ${cell(p, "high", p.high)}${cell(p, "bestSeries", p.bestSeries)}${cell(p, "strikeRate", pctCell(p.strikeRate))}${cell(p, "spareRate", pctCell(p.spareRate))}${cell(p, "splitRate", pctCell(p.splitRate))}${cell(p, "clean", numCell(p.clean))}
       ${cell(p, "over200", p.over200)}${cell(p, "over250", p.over250)}${cell(p, "points", ptCell(p.points))}</tr>`).join("") + "</tbody>";
   t.querySelectorAll("th.sortable").forEach((th) => th.onclick = () => {
     const k = th.dataset.k;
@@ -777,10 +779,10 @@ function monthHtml(m, list, avgOf, olderMonths) {
   const improved = rows.filter((r) => r.cmp.diff > 0).sort((a, b) => b.cmp.diff - a.cmp.diff)[0];
   const badge = improved ? `<span class="badge">本月進步最多：${plink(improved.name)} ↑ ${fmt(improved.cmp.diff)}</span>` : "";
   const table = `<table class="stick2">
-    <thead><tr><th>#</th><th>選手</th><th>月均分</th><th>較前次</th><th>局數</th><th>月總分</th><th>單日最高總分</th><th>最高分</th><th>全倒率</th><th>補中率</th><th>開花率</th><th>200+ 局數</th><th>250+ 局數</th><th>競賽積分</th></tr></thead>
+    <thead><tr><th>#</th><th>選手</th><th>月均分</th><th>較前次</th><th>局數</th><th>月總分</th><th>單日最高總分</th><th>最高分</th><th>全倒率</th><th>補中率</th><th>開花率</th><th>Clean Game</th><th>200+ 局數</th><th>250+ 局數</th><th>競賽積分</th></tr></thead>
     <tbody>${rows.map((r, i) => `<tr class="${i === 0 ? "top1" : ""}"><td>${medal(i)}</td><td style="text-align:left">${plink(r.name)}</td>
       <td class="bar ${r.avg === bestAvg ? "best" : "strong"}" style="--w:${barW(r.avg, bestAvg)}">${fmt(r.avg)}</td><td>${r.cmp.html}</td><td>${r.games.length}</td>
-      <td class="${r.total === monthTotal ? "best" : ""}">${r.total}</td><td class="${r.bestSeries === monthSeries ? "best" : ""}">${r.bestSeries}</td><td class="${r.high === monthHigh ? "best" : ""}">${r.high}</td>${rateTd(r, "strikeRate")}${rateTd(r, "spareRate")}${rateTd(r, "splitRate")}<td>${r.over200}</td><td>${r.over250}</td><td class="${r.points != null && r.points === monthPts ? "best" : ""}">${ptCell(r.points)}</td></tr>`).join("")}</tbody>
+      <td class="${r.total === monthTotal ? "best" : ""}">${r.total}</td><td class="${r.bestSeries === monthSeries ? "best" : ""}">${r.bestSeries}</td><td class="${r.high === monthHigh ? "best" : ""}">${r.high}</td>${rateTd(r, "strikeRate")}${rateTd(r, "spareRate")}${rateTd(r, "splitRate")}<td class="${r.clean && r.clean === bestOf("clean") ? "best" : ""}">${numCell(r.clean)}</td><td>${r.over200}</td><td>${r.over250}</td><td class="${r.points != null && r.points === monthPts ? "best" : ""}">${ptCell(r.points)}</td></tr>`).join("")}</tbody>
   </table>`;
   return `<section class="month" data-m="${m}">
     <details class="month-fold" data-rank="${m}" ${rankOpen(m) ? "open" : ""}>
@@ -909,6 +911,7 @@ function openPlayer(name) {
     ["全倒率", pct(fr.strike, fr.fresh), fr.fresh ? `${fr.strike} / ${fr.fresh}` : ""],
     ["補中率", pct(fr.spare, fr.chance), fr.chance ? `${fr.spare} / ${fr.chance}` : ""],
     ["開花率", pct(fr.split, fr.fresh), fr.fresh ? `${fr.split} / ${fr.fresh}` : ""],
+    ["Clean Game", fr.games ? `${fr.clean}<small class="unit">局</small>` : "—", fr.games ? `${fr.clean} / ${fr.games}` : ""],
   ];
   const ratesHtml = `<div class="rates">${rates.map(([l, v, sub]) => `<div class="rate"><div class="label">${l}</div><div class="value">${v}</div><div class="sub">${sub}</div></div>`).join("")}</div>
     <p class="rates-note">${fr.games ? `依 ${fr.games} 局 10 格紀錄計算` : "還沒有 10 格紀錄，輸入後會自動計算"}</p>`;
@@ -1250,7 +1253,7 @@ function boardHtml(g) {
    開花率 = 開花次數 ÷ 全新一輪的球數 */
 function frameRates(games) {
   games = games.filter(frDoneG);   // 還沒打完的局不算
-  const t = { games: games.length, fresh: 0, strike: 0, chance: 0, spare: 0, split: 0 };
+  const t = { games: games.length, fresh: 0, strike: 0, chance: 0, spare: 0, split: 0, clean: 0 };
   for (const g of games) {
     const b = bowlGame(g.r);
     let left = 10;
@@ -1259,6 +1262,8 @@ function frameRates(games) {
       else { t.chance++; if (v === left) t.spare++; }
     });
     t.split += (g.s || []).length;
+    // Clean Game：10 格都是全倒或補中（第 10 格只看有沒有全倒／補中，獎勵球不算開格）
+    if (b.frames.every((F) => F.marks[0] === "X" || F.marks[1] === "/")) t.clean++;
   }
   return t;
 }

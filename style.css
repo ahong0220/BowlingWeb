@@ -648,7 +648,7 @@ button:disabled { opacity: .28; cursor: default; pointer-events: none; }
 .fboard .fb-m span.on.sp { box-shadow: inset 0 0 0 1.5px var(--volt), inset 0 0 0 3px var(--red); }
 
 /* 選手個人頁：全倒率／補中率／開花率（排在卡片下方，一行三格） */
-.rates { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
+.rates { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border-bottom: 1px solid var(--line); }
 .rate { padding: 16px 18px 18px; border-left: 1px solid var(--line); min-width: 0; }
 .rate:first-child { border-left: 0; padding-left: 0; }
 .rate .label { color: var(--muted); font-size: .85rem; font-weight: 500; }
@@ -657,8 +657,10 @@ button:disabled { opacity: .28; cursor: default; pointer-events: none; }
 .rate .sub { color: var(--muted); font: 400 .8rem var(--num); min-height: 1em; }
 .rates-note { color: var(--faint, var(--muted)); font-size: .75rem; margin: 8px 0 0; }
 @media (max-width: 600px) {
+  .rates { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rate:nth-child(n+3) { border-top: 1px solid var(--line); }
   .rate { padding: 12px 8px 14px; }
-  .rate:first-child { padding-left: 0; }
+  .rate:nth-child(odd) { border-left: 0; padding-left: 0; }
   .rate .label { font-size: .75rem; }
   .rate .value { font-size: 1.6rem; margin: 6px 0 2px; }
   .rate .sub { font-size: .7rem; }
