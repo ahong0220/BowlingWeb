@@ -113,7 +113,6 @@ h2.sec { display: flex; align-items: center; gap: 10px; }
 .card .sub { color: var(--muted); font-size: .88rem; }
 .card .value .unit { font: 400 .9rem var(--zh); letter-spacing: 0; color: var(--muted); margin-left: 6px; }
 .card .sub b { color: var(--text); font-family: var(--num); font-weight: 500; }
-#summary .card:nth-child(4) .value, #summary .card:nth-child(4) .value a { color: var(--volt); }
 
 /* ---------- 表格 ---------- */
 .table-wrap {
@@ -712,11 +711,6 @@ dialog.frame-dialog.view { max-height: 90dvh; overflow-y: auto; }
 .fv-day b { font-size: 1.2rem; }
 
 /* 本月焦點：卡片可點，彈出前 10 名 */
-.focus-card { cursor: pointer; transition: background .15s; }
-.focus-card:hover { background: var(--glass); }
-.focus-card:focus-visible { outline: 1.5px solid var(--volt); outline-offset: -2px; }
-.focus-more { float: right; font-size: .75rem; color: var(--faint); font-weight: 400; transition: color .15s; }
-.focus-card:hover .focus-more { color: var(--volt); }
 .top-dialog { width: min(560px, 96vw); }
 .top-table th:nth-child(2), .top-table td:nth-child(2) { text-align: left; }
 .top-table td, .top-table th { white-space: nowrap; }
@@ -882,8 +876,6 @@ table.ladder.step td.st-win .ln { color: var(--volt); }
 .tk-l { color: var(--muted); font-size: .85rem; }
 .tk-item b .unit { font-size: .8rem; margin-left: 3px; }
 .tk-item .tk-d b { font-size: inherit; color: var(--text); letter-spacing: 0; }
-body.arena .focus-sec, body.arena #summary { display: none; }
-body.arena .focus-sec ~ section h2.sec { margin-top: 36px; }
 
 /* 淘汰賽：同時輸入兩位選手的 10 格 */
 .duel-side { padding: 10px; border: 1px solid var(--line); border-radius: 14px; cursor: pointer; }
@@ -952,3 +944,4 @@ body.arena .focus-sec ~ section h2.sec { margin-top: 36px; }
 .frame-dialog.duel .duel-h .fr-total:nth-child(3) { margin-left: auto; }
 .frame-dialog.duel .duel-side + .duel-side { margin-top: 8px; }
 .duel-add { width: 100%; margin-top: 8px; min-height: 42px; }
+main > section:first-child h2.sec { margin-top: 36px; }
