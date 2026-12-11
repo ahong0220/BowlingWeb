@@ -13,7 +13,7 @@ let hasIds = false;   // 資料庫是否已支援一天多筆紀錄（sessions �
 const newId = () => (crypto.randomUUID ? crypto.randomUUID() : "10000000-1000-4000-8000-100000000000".replace(/[018]/g, (c) => (+c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (+c / 4)))).toString(16)));
 // 有任何一位選手打了至少一局（空的群組不算進統計）
 const hasScores = (s) => Object.values(s.scores).some((a) => (a || []).some((v) => typeof v === "number"));
-let sortKey = "avg", sortDir = -1;
+let sortKey = "avg", sortDir = -1, sortMode = "";
 let editingSession = null;   // 正在完整編輯的那筆紀錄（新增時為 null）
 
 // Supabase：有設定 config.js 就從資料庫讀寫；沒有或連不上時改讀 data.json（唯讀）
@@ -468,11 +468,22 @@ function placesOf(s) {
 // 競賽積分：五人階梯賽打完後，依最終排名第 1～5 名給分（由成績即時計算，不另外存）
 const LADDER_POINTS = [20, 15, 10, 5, 0];
 const signed = (v) => (v < 0 ? String(v) : `+${v}`);
+// 累計積分：Map(選手 → 積分)，只有打完的五人階梯賽才有
+function pointsMap(sessions) {
+  const map = new Map();
+  sessions.filter(isLadder).forEach((s) => {
+    ladder5(s)?.final?.forEach((n, i) => map.set(n, (map.get(n) || 0) + LADDER_POINTS[i]));
+  });
+  return map;
+}
+// 競賽模式的排行榜以積分排序
+const byPoints = () => viewMode === "league";
 const lastBonus = (n) => allSessions.find((s) => s.mode === "league" && n in s.scores)?.bonus[n] ?? "";
 const modeTag = (m) => `<span class="mode-tag ${m}">${MODES[m]}</span>`;
 
 /* ---------- 統計 ---------- */
 function playerStats(sessions = data.sessions) {
+  const pts = pointsMap(sessions);
   const map = new Map();
   // 由舊到新，方便算近期
   [...sessions].reverse().forEach((s) => {
@@ -492,6 +503,7 @@ function playerStats(sessions = data.sessions) {
     const total = sum(p.games);
     return {
       name: p.name,
+      points: pts.get(p.name) ?? null,
       days: p.dates.size,
       count: p.games.length,
       total,
@@ -641,12 +653,19 @@ const numCell = (v) => (v == null ? `<span class="muted">—</span>` : v);
 const pctCell = (v) => (v == null ? `<span class="muted">—</span>` : `${fmt(v)}%`);
 
 function renderRanking(stats) {
+  const cols = byPoints() ? [COLS[0], ["points", "積分"], ...COLS.slice(1)] : COLS;
   const t = $("#ranking");
   if (!stats.length) { t.innerHTML = `<tr><td class="empty">尚無資料。</td></tr>`; return; }
+  // 切到競賽改用積分排序，切到其他模式時換回均分
+  if (sortMode !== viewMode) {
+    if (byPoints() && stats.some((p) => p.points != null)) { sortKey = "points"; sortDir = -1; }
+    else if (sortKey === "points") { sortKey = "avg"; sortDir = -1; }
+    sortMode = viewMode;
+  }
   stats.sort((a, b) => {
     const x = a[sortKey], y = b[sortKey];
-    if (x == null || y == null) return (x == null) - (y == null);   // 沒有資料的排最後
-    return (typeof x === "string" ? x.localeCompare(y, "zh-Hant") : x - y) * sortDir;
+    if (x == null || y == null) return (x == null) - (y == null) || b.avg - a.avg;   // 沒有資料的排最後
+    return (typeof x === "string" ? x.localeCompare(y, "zh-Hant") : x - y) * sortDir || b.avg - a.avg;
   });
   const bestAvg = Math.max(...stats.map((p) => p.avg));
   // 目前排序的欄位：表現最好的人（同分都算）用亮色標示；開花率是越低越好
@@ -664,9 +683,10 @@ function renderRanking(stats) {
   };
   const cell = (p, k, v) => `<td class="${k === sortKey && isTop(p) ? "best" : ""}">${v}</td>`;
   t.innerHTML =
-    `<thead><tr><th>#</th>${COLS.map(([k, l]) => `<th class="sortable ${k === sortKey ? "sorted" : ""}" data-k="${k}">${l}${k === sortKey ? (sortDir < 0 ? " ▼" : " ▲") : ""}</th>`).join("")}</tr></thead><tbody>` +
+    `<thead><tr><th>#</th>${cols.map(([k, l]) => `<th class="sortable ${k === sortKey ? "sorted" : ""}" data-k="${k}">${l}${k === sortKey ? (sortDir < 0 ? " ▼" : " ▲") : ""}</th>`).join("")}</tr></thead><tbody>` +
     stats.map((p, i) => `<tr class="${isTop(p) ? "top1" : ""}"><td>${bestFirst && p[sortKey] != null ? medal(place(i) - 1) : `<span class="rk">${p[sortKey] == null ? "—" : place(i)}</span>`}</td>
       <td style="text-align:left">${plink(p.name)}</td>
+      ${byPoints() ? cell(p, "points", numCell(p.points)) : ""}
       <td class="bar ${sortKey === "avg" && isTop(p) ? "best" : "strong"}" style="--w:${barW(p.avg, bestAvg)}">${fmt(p.avg)}</td>
       ${cell(p, "count", p.count)}
       ${cell(p, "high", p.high)}${cell(p, "bestSeries", p.bestSeries)}${cell(p, "strikeRate", pctCell(p.strikeRate))}${cell(p, "spareRate", pctCell(p.spareRate))}${cell(p, "splitRate", pctCell(p.splitRate))}${cell(p, "clean", numCell(p.clean))}
@@ -749,25 +769,29 @@ function monthHtml(m, list, avgOf, olderMonths) {
       p.bestSeries = Math.max(p.bestSeries, sum(g));
     }
   });
+  const pts = byPoints() ? pointsMap(list.map(({ s }) => s)) : new Map();
   const rows = [...map.values()].map((p) => ({
-    ...p, days: p.dates.size, total: sum(p.games), avg: sum(p.games) / p.games.length,
+    ...p, points: pts.get(p.name) ?? null, days: p.dates.size, total: sum(p.games), avg: sum(p.games) / p.games.length,
     high: Math.max(...p.games), over200: p.games.filter((x) => x >= 200).length, over250: p.games.filter((x) => x >= 250).length,
     ...rateFields(p.fgames),
-  })).sort((a, b) => b.avg - a.avg);
+  })).sort((a, b) => (a.points == null) - (b.points == null) || (b.points ?? 0) - (a.points ?? 0) || b.avg - a.avg);
+  // 名次：本月有積分就依積分（同分同名次、沒積分的不排名），否則依均分
+  const rankCell = (r, i) => !pts.size ? medal(i) : r.points == null ? '<span class="rk">—</span>' : medal(rows.findIndex((x) => x.points === r.points));
+  const isFirst = (r, i) => (pts.size ? r.points === rows[0].points : i === 0);
   // 三個比率各自最好的值（開花率取最低）
   const bestOf = (k) => { const v = rows.map((r) => r[k]).filter((x) => x != null); return v.length ? (LOWER_BETTER.has(k) ? Math.min(...v) : Math.max(...v)) : null; };
   const bestRate = { strikeRate: bestOf("strikeRate"), spareRate: bestOf("spareRate"), splitRate: bestOf("splitRate") };
   const rateTd = (r, k) => `<td class="${r[k] != null && r[k] === bestRate[k] ? "best" : ""}">${pctCell(r[k])}</td>`;
   const all = rows.flatMap((r) => r.games);
-  const bestAvg = rows[0]?.avg;
+  const bestAvg = Math.max(...rows.map((r) => r.avg));
   const monthHigh = Math.max(...all);
   const monthTotal = Math.max(...rows.map((r) => r.total)), monthSeries = Math.max(...rows.map((r) => r.bestSeries));
   rows.forEach((r) => Object.assign(r, { cmp: diffHtml(r.name, r.avg, avgOf, olderMonths) }));
   const improved = rows.filter((r) => r.cmp.diff > 0).sort((a, b) => b.cmp.diff - a.cmp.diff)[0];
   const badge = improved ? `<span class="badge">本月進步最多：${plink(improved.name)} ↑ ${fmt(improved.cmp.diff)}</span>` : "";
   const table = `<table class="stick2">
-    <thead><tr><th>#</th><th>選手</th><th>月均分</th><th>較前次</th><th>局數</th><th>月總分</th><th>單日最高總分</th><th>最高分</th><th>全倒率</th><th>補中率</th><th>開花率</th><th>Clean Game</th><th>200+ 局數</th><th>250+ 局數</th></tr></thead>
-    <tbody>${rows.map((r, i) => `<tr class="${i === 0 ? "top1" : ""}"><td>${medal(i)}</td><td style="text-align:left">${plink(r.name)}</td>
+    <thead><tr><th>#</th><th>選手</th>${byPoints() ? "<th>積分</th>" : ""}<th>月均分</th><th>較前次</th><th>局數</th><th>月總分</th><th>單日最高總分</th><th>最高分</th><th>全倒率</th><th>補中率</th><th>開花率</th><th>Clean Game</th><th>200+ 局數</th><th>250+ 局數</th></tr></thead>
+    <tbody>${rows.map((r, i) => `<tr class="${isFirst(r, i) ? "top1" : ""}"><td>${rankCell(r, i)}</td><td style="text-align:left">${plink(r.name)}</td>${byPoints() ? `<td class="${pts.size && isFirst(r, i) ? "best" : "strong"}">${numCell(r.points)}</td>` : ""}
       <td class="bar ${r.avg === bestAvg ? "best" : "strong"}" style="--w:${barW(r.avg, bestAvg)}">${fmt(r.avg)}</td><td>${r.cmp.html}</td><td>${r.games.length}</td>
       <td class="${r.total === monthTotal ? "best" : ""}">${r.total}</td><td class="${r.bestSeries === monthSeries ? "best" : ""}">${r.bestSeries}</td><td class="${r.high === monthHigh ? "best" : ""}">${r.high}</td>${rateTd(r, "strikeRate")}${rateTd(r, "spareRate")}${rateTd(r, "splitRate")}<td class="${r.clean && r.clean === bestOf("clean") ? "best" : ""}">${numCell(r.clean)}</td><td>${r.over200}</td><td>${r.over250}</td></tr>`).join("")}</tbody>
   </table>`;
