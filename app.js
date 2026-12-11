@@ -816,11 +816,12 @@ function sessionHtml(s, idx) {
     const v = rows.map((r) => r[k]).filter((x) => x != null);
     dayBest[k] = v.length ? (LOWER_BETTER.has(k) ? Math.min(...v) : Math.max(...v)) : null;
   }
-  const rateCols = (r) => hasFr ? ["strikeRate", "spareRate", "splitRate"].map((k) => `<td class="${r[k] != null && r[k] === dayBest[k] && rows.filter((x) => x[k] != null).length > 1 ? "best" : ""}">${pctCell(r[k])}</td>`).join("") : "";
+  const rateCols = (r) => hasFr ? ["strikeRate", "spareRate", "splitRate"].map((k) => `<td class="${r[k] != null && r[k] === dayBest[k] && rows.filter((x) => x[k] != null).length > 1 ? "best" : ""}">${pctCell(r[k])}</td>`).join("") + `<td class="${r.clean && r.clean === dayClean ? "best" : ""}">${numCell(r.clean)}</td>` : "";
+  const dayClean = Math.max(0, ...rows.map((r) => r.clean || 0));
   const dayRates = rateFields(rows.flatMap((r) => (s.frames[r.n] || []).filter(Boolean)));
   const gameHigh = Array.from({ length: nGames }, (_, i) => Math.max(...valid(rows.map((r) => r.a[i]))));
   const games = Array.from({ length: nGames }, (_, i) => i);
-  const head = `<tr>${league ? "<th>名次</th>" : ""}<th>選手</th>${games.map((i) => `<th><span class="gh">${s.videos[i] ? `<a class="vid" href="${esc(s.videos[i])}" target="_blank" rel="noopener" title="觀看第 ${i + 1} 局影片">▶ 第 ${i + 1} 局</a>` : `第 ${i + 1} 局`}${s.images[i] ? imgBtn(s.images[i], `${s.date}　第 ${i + 1} 局`) : ""}</span></th>`).join("")}<th>總分</th><th>均分</th>${hasFr ? "<th>全倒率</th><th>補中率</th><th>開花率</th>" : ""}</tr>`;
+  const head = `<tr>${league ? "<th>名次</th>" : ""}<th>選手</th>${games.map((i) => `<th><span class="gh">${s.videos[i] ? `<a class="vid" href="${esc(s.videos[i])}" target="_blank" rel="noopener" title="觀看第 ${i + 1} 局影片">▶ 第 ${i + 1} 局</a>` : `第 ${i + 1} 局`}${s.images[i] ? imgBtn(s.images[i], `${s.date}　第 ${i + 1} 局`) : ""}</span></th>`).join("")}<th>總分</th><th>均分</th>${hasFr ? "<th>全倒率</th><th>補中率</th><th>開花率</th><th>Clean Game</th>" : ""}</tr>`;
   const body = rows.map((r) => `<tr class="${league && r.pl.place === 1 ? "top1" : ""}">
     ${league ? `<td>${medal(r.pl.place - 1)}</td>` : ""}
     <td>${plink(r.n)}</td>
@@ -835,7 +836,7 @@ function sessionHtml(s, idx) {
     const col = valid(rows.map((r) => r.a[i]));
     return `<td>${col.length ? fmt(sum(col) / col.length) : "—"}</td>`;
   }).join("");
-  const foot = `<tfoot><tr>${league ? "<td></td>" : ""}<td>各局均分</td>${gameAvgs}<td>${sum(dayAll)}</td><td>${fmt(sum(dayAll) / dayAll.length)}</td>${hasFr ? `<td>${pctCell(dayRates.strikeRate)}</td><td>${pctCell(dayRates.spareRate)}</td><td>${pctCell(dayRates.splitRate)}</td>` : ""}</tr></tfoot>`;
+  const foot = `<tfoot><tr>${league ? "<td></td>" : ""}<td>各局均分</td>${gameAvgs}<td>${sum(dayAll)}</td><td>${fmt(sum(dayAll) / dayAll.length)}</td>${hasFr ? `<td>${pctCell(dayRates.strikeRate)}</td><td>${pctCell(dayRates.spareRate)}</td><td>${pctCell(dayRates.splitRate)}</td><td>${numCell(dayRates.clean)}</td>` : ""}</tr></tfoot>`;
   const key = keyOf(s);
   return `<details class="session" data-day="${esc(key)}" ${openDays.has(key) ? "open" : ""}>
     <summary class="session-head"><span class="chev" aria-hidden="true"></span><h3><span class="d-full">${esc(s.date)}</span><span class="d-short">${esc(s.date.slice(5).split("-").map(Number).join("/"))}</span></h3><span class="sh-tag">${modeTag(s.mode)}</span><span class="sh-place">${esc(s.note) || '<span class="muted">—</span>'}</span><span class="sh-num">${rows.length} 人</span><span class="sh-num">${Math.max(0, ...rows.map((r) => valid(r.a).length))} 局</span><span class="sh-edit"><button type="button" class="edit-only" data-edit="${idx}">編輯</button></span></summary>
