@@ -925,14 +925,16 @@ function openPlayer(name) {
     mlist.map((x) => `<tr><td>${monthLabel(x.m)}</td><td class="${x.avg === bestMonth ? "best" : "strong"}">${fmt(x.avg)}</td>${diffCell(x.diff)}<td>${x.total}</td><td>${x.games.length}</td><td>${x.days}</td><td>${x.high}</td></tr>`).join("") + `</tbody></table>`;
   const nGames = Math.max(...days.map((d) => d.a.length));
   const bestDay = Math.max(...days.map((d) => d.avg));
-  const dayTable = `<table><thead><tr><th>日期</th>${Array.from({ length: nGames }, (_, i) => `<th>第 ${i + 1} 局</th>`).join("")}<th>總分</th><th>均分</th><th>當日名次</th></tr></thead><tbody>` +
+  days.forEach((d) => { d.clean = rateFields((d.s.frames?.[name] || []).filter(Boolean)).clean; });
+  const bestClean = Math.max(0, ...days.map((d) => d.clean || 0));
+  const dayTable = `<table><thead><tr><th>日期</th>${Array.from({ length: nGames }, (_, i) => `<th>第 ${i + 1} 局</th>`).join("")}<th>總分</th><th>均分</th><th>Clean Game</th><th>當日名次</th></tr></thead><tbody>` +
     days.map((d) => `<tr><td>${(d.s.frames?.[name] || []).some(Boolean)
       ? `<button type="button" class="fr-score" data-frday="${data.sessions.indexOf(d.s)}" data-frn="${esc(name)}" title="查看當日 10 格明細">${esc(d.s.date)}</button>`
       : esc(d.s.date)}</td>${Array.from({ length: nGames }, (_, i) => {
       const v = d.a[i];
       const cls = typeof v !== "number" ? "" : v === p.high ? "day-high" : v >= 200 ? "game-high" : "";
       return `<td class="${cls}">${typeof v === "number" ? v : "—"}</td>`;
-    }).join("")}<td>${d.tot}</td><td class="${d.avg === bestDay ? "best" : "strong"}">${fmt(d.avg)}</td><td>${d.place} / ${d.people}</td></tr>`).join("") + `</tbody></table>`;
+    }).join("")}<td>${d.tot}</td><td class="${d.avg === bestDay ? "best" : "strong"}">${fmt(d.avg)}</td><td class="${d.clean && d.clean === bestClean ? "best" : ""}">${numCell(d.clean)}</td><td>${d.place} / ${d.people}</td></tr>`).join("") + `</tbody></table>`;
 
   // 200+ 紀錄：前 10 高分
   const tops = days.flatMap((d) => d.a.map((v, gi) => ({ v, gi, d })))
