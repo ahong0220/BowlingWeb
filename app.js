@@ -730,8 +730,8 @@ function battleNews(st, s) {
   const rows = Object.entries(s.scores).map(([n, a]) => ({ n, a, g: valid(a) })).filter((x) => x.g.length);
   // 本季積分
   if (st.length) {
-    const lead = st.filter((x) => x.rank === 1), next = st.find((x) => x.rank > 1);
-    add("積分領跑", lead.map((x) => x.name), `<b>${lead[0].points}</b> 分${next && lead.length === 1 ? `・領先 ${lead[0].points - next.points} 分` : ""}`,
+    const lead = st.filter((x) => x.rank === 1);
+    add("積分領跑", lead.map((x) => x.name), `<b>${lead[0].points}</b> 分`,
       { sub: "本賽季累計", head: ["積分", "單場第一", "場次"], list: st.map((x) => ({ v: x.points, n: x.name, x })), row: ({ x }) => [x.points, x.wins, x.played] });
   }
   // 當日第一名：淘汰賽打完是賽季冠軍；還沒打完時是目前的擂主（淘汰賽）或暫時領先者
