@@ -649,7 +649,7 @@ function renderAll() {
   const stats = playerStats();
   const st = byPoints() ? standings(stats) : [];
   document.body.classList.toggle("arena", byPoints());
-  $("#secRank").textContent = st.length ? `第${roman(seasonChamps().length + 1)}季・積分排名` : "生涯統計";
+  $("#secRank").textContent = st.length ? `第 ${roman(seasonChamps().length + 1)} 季・積分排名` : "生涯統計";
   renderSummary(st);
   renderRanking(stats);
   renderMonths();
@@ -816,18 +816,24 @@ const pctCell = (v) => (v == null ? `<span class="muted">—</span>` : `${fmt(v)
 function renderRanking(stats) {
   const st = byPoints() ? new Map(standings(stats).map((x) => [x.name, x])) : new Map();
   stats.forEach((p) => { const x = st.get(p.name); Object.assign(p, { wins: x?.wins ?? null }); });
+  // 積分排名的均分只算本季（競賽模式）
+  if (st.size) {
+    const cur = new Map(playerStats(seasonOf(data.sessions)).map((p) => [p.name, p.avg]));
+    stats.forEach((p) => p.avg = cur.get(p.name) ?? null);
+  }
   const champs = byPoints() ? seasonChamps() : [];
   if (champs.length) stats.forEach((p) => p.titles = champs.filter((x) => x.n === p.name).length);
   const titleCol = champs.length ? [["titles", "賽季冠軍"]] : [];
-  const cols = byPoints() ? [COLS[0], ["points", "積分"], ["wins", "單場第一"], ...titleCol, ...COLS.slice(1)] : COLS;
+  const cols = byPoints() ? [COLS[0], ["points", "積分"], ["wins", "單場第一"], ...titleCol, ...COLS.slice(1).map(([k, l]) => [k, k === "avg" && st.size ? "本季均分" : l])] : COLS;
   if (!cols.some(([k]) => k === sortKey) || (sortKey === "points" && stats.every((p) => p.points == null))) { sortKey = "avg"; sortDir = -1; }
   const t = $("#ranking");
   if (!stats.length) { t.innerHTML = `<tr><td class="empty">尚無資料。</td></tr>`; return; }
   // 切到競賽改用積分排序，切到其他模式時換回均分
-  if (sortMode !== viewMode) {
+  const modeNow = viewMode + (stats.some((p) => p.points != null) ? "+" : "");   // 有沒有積分也算，新賽季第一場打完會切回積分排序
+  if (sortMode !== modeNow) {
     if (byPoints() && stats.some((p) => p.points != null)) { sortKey = "points"; sortDir = -1; }
     else if (sortKey === "points") { sortKey = "avg"; sortDir = -1; }
-    sortMode = viewMode;
+    sortMode = modeNow;
   }
   stats.sort((a, b) => {
     const x = a[sortKey], y = b[sortKey];
@@ -854,7 +860,7 @@ function renderRanking(stats) {
     stats.map((p, i) => `<tr class="${isTop(p) ? "top1" : ""}"><td>${bestFirst && p[sortKey] != null ? medal(place(i) - 1) : `<span class="rk">${p[sortKey] == null ? "—" : place(i)}</span>`}</td>
       <td style="text-align:left">${plink(p.name)}</td>
       ${byPoints() ? cell(p, "points", numCell(p.points)) + cell(p, "wins", numCell(p.wins)) + (champs.length ? cell(p, "titles", p.titles ? `<span class="title-cup">🏆 ${p.titles}</span>` : numCell(null)) : "") : ""}
-      <td class="bar ${sortKey === "avg" && isTop(p) ? "best" : "strong"}" style="--w:${barW(p.avg, bestAvg)}">${fmt(p.avg)}</td>
+      <td class="bar ${sortKey === "avg" && isTop(p) ? "best" : "strong"}" style="--w:${p.avg == null ? 0 : barW(p.avg, bestAvg)}">${p.avg == null ? numCell(null) : fmt(p.avg)}</td>
       ${cell(p, "count", p.count)}
       ${cell(p, "high", p.high)}${cell(p, "bestSeries", p.bestSeries)}${cell(p, "strikeRate", pctCell(p.strikeRate))}${cell(p, "spareRate", pctCell(p.spareRate))}${cell(p, "splitRate", pctCell(p.splitRate))}${cell(p, "clean", numCell(p.clean))}
       ${cell(p, "over200", p.over200)}${cell(p, "over250", p.over250)}</tr>`).join("") + "</tbody>";
