@@ -803,7 +803,7 @@ table.ladder td { min-width: 76px; }
 table.ladder tbody th { color: var(--faint); font: 500 .8rem var(--num); }
 table.ladder .ln { display: block; font-family: var(--zh); font-weight: 500; }
 table.ladder .ls { display: block; font-size: .78rem; color: var(--muted); }
-table.ladder .ls small { color: var(--faint); margin-left: 2px; }
+table.ladder .ls small { color: var(--volt); margin-left: 2px; }
 table.ladder td.m-a { background-color: rgba(212,255,58,.10); }
 table.ladder td.m-b { background-color: rgba(255,69,58,.12); }
 table.ladder td.m-bye { color: var(--faint); }

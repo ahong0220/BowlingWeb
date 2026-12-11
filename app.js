@@ -408,7 +408,7 @@ function ladderHtml(s, pick = false) {   // pick：群組畫面，點選手的�
   const L = ladder5(s);
   const cell = (rec, i, g) => {
     if (!rec) return `<td class="lc-none">—</td>`;
-    const n = rec.pos[i], v = s.scores[n]?.[g];
+    const n = rec.pos[i], v = s.scores[n]?.[g], b = bonusOf(s, n);
     const inA = rec.A.includes(i), inB = rec.B.includes(i);
     const cls = inA ? "m-a" : inB ? "m-b" : "m-bye";
     // 只標下一局會換組的人：上組＝捉對（或第 1 位輪空），下組＝三人組（或第 5 位輪空）
@@ -418,7 +418,7 @@ function ladderHtml(s, pick = false) {   // pick：群組畫面，點選手的�
     const win = k2 >= 0 && !upper(rec, i) && upper(next, k2);
     const lose = k2 >= 0 && upper(rec, i) && !upper(next, k2);
     const tb = (inA || inB) && s.format.ties?.[`${g}${inA ? "A" : "B"}`]?.[n];
-    const sc = (typeof v === "number" ? `${v}${tb ? `<small class="tb">加賽 ${tb.join("/")}</small>` : ""}` : "…");
+    const sc = (typeof v === "number" ? `${v}${b ? `<small>+${b}</small>` : ""}${tb ? `<small class="tb">加賽 ${tb.join("/")}</small>` : ""}` : "…");
     const pk = pick ? ` data-gpick="${esc(keyOf(s))}" data-gpn="${esc(n)}" title="輸入 ${esc(n)} 的分數"` : "";
     return `<td class="${cls}${win ? " win" : ""}${lose ? " lose" : ""}${pick ? " pick" : ""}"${pk}><span class="ln">${esc(n)}</span><span class="ls">${sc}</span></td>`;
   };
@@ -426,7 +426,7 @@ function ladderHtml(s, pick = false) {   // pick：群組畫面，點選手的�
   const last = L.games[L.games.length - 1];
   const tieNote = (last?.ties || []).map((t) => `<div class="tie-note">⚠ G${t.g + 1} ${t.grp === "A" ? "捉對" : "三人組"}同分：${t.names.map(esc).join("、")}，需要一球加賽
     <button type="button" class="edit-only" data-tie="${esc(keyOf(s))}" data-tie-key="${t.key}" data-tie-names="${esc(JSON.stringify(t.names))}">輸入加賽結果</button></div>`).join("");
-  return `<div class="ladder-box"><div class="ladder-title">五人階梯賽 <span class="hint">綠＝捉對、紅＝三人組、灰＝輪空；▲ 下一局升到上組、▼ 下一局降到下組；比加分後分數，同分時一球加賽</span></div>${tieNote}
+  return `<div class="ladder-box"><div class="ladder-title">五人階梯賽 <span class="hint">綠＝捉對、紅＝三人組、灰＝輪空；▲ 下一局升到上組、▼ 下一局降到下組；分數為原始成績+讓分，比讓分後分數，同分時一球加賽</span></div>${tieNote}
     <div class="table-wrap"><table class="ladder stick1"><thead><tr><th>位置</th>${LADDER_PLAN.map((_, g) => `<th>G${g + 1}</th>`).join("")}<th>排名</th><th>積分</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 // 選手最近一次競賽的加分（新增紀錄時自動帶入）
