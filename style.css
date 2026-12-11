@@ -896,3 +896,4 @@ table.ladder.step td.wait .ln, table.ladder.step td.st-lose .ln { color: var(--m
 table.ladder.step td.st-win { background-color: rgba(212,255,58,.22); }
 table.ladder.step td.st-win .ln { color: var(--volt); }
 .st-champ { margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--volt); color: #0a0a0b; font-size: .72rem; font-weight: 600; }
+.title-cup { color: var(--volt); font-weight: 600; white-space: nowrap; }

@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600;700&family=Noto+Sans+TC:wght@300;400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261212c">
+<link rel="stylesheet" href="style.css?v=20261212d">
 </head>
 <body>
 <div id="pageLoader" class="page-loader" role="status" aria-label="載入中"><div class="spinner"></div><p>載入中…</p></div>
@@ -50,7 +50,7 @@
 </header>
 
 <section id="ticker" class="ticker" aria-label="競賽積分跑馬燈" hidden>
-  <div class="tk-label">積分榜</div>
+  <div class="tk-label">積分暫排</div>
   <div class="tk-view"><div class="tk-track"></div></div>
   <button type="button" id="tkPause" class="tk-pause" aria-label="暫停跑馬燈">❚❚</button>
 </section>
@@ -100,7 +100,7 @@
           <option value="">請選擇…</option>
           <option value="2">2 人</option><option value="3">3 人</option><option value="4">4 人</option>
           <option value="5">5 人（積分賽）</option>
-          <option value="5s">5 人（階梯賽）</option>
+          <option value="5s">5 人（淘汰賽）</option>
           <option value="6">6 人</option><option value="7">7 人</option><option value="8">8 人</option>
         </select>
       </label>
@@ -270,7 +270,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>/* 主要 CDN 偶爾載入失敗時，改用備用來源，否則會變成看不到登入、只顯示舊的備份資料 */
 if (!window.supabase) document.write('<script src="https://unpkg.com/@supabase/supabase-js@2"><\/script>');</script>
-<script src="config.js?v=20261212c"></script>
-<script src="app.js?v=20261212c"></script>
+<script src="config.js?v=20261212d"></script>
+<script src="app.js?v=20261212d"></script>
 </body>
 </html>
