@@ -899,7 +899,7 @@ function openPlayer(name) {
     ["全倒率", pct(fr.strike, fr.fresh), fr.fresh ? `${fr.strike} / ${fr.fresh}` : ""],
     ["補中率", pct(fr.spare, fr.chance), fr.chance ? `${fr.spare} / ${fr.chance}` : ""],
     ["開花率", pct(fr.split, fr.fresh), fr.fresh ? `${fr.split} / ${fr.fresh}` : ""],
-    ["Clean Game", pct(fr.clean, fr.games), fr.games ? `${fr.clean} / ${fr.games}` : ""],
+    ["Clean Game %", pct(fr.clean, fr.games), fr.games ? `${fr.clean} / ${fr.games}` : ""],
   ];
   const ratesHtml = `<div class="rates">${rates.map(([l, v, sub]) => `<div class="rate"><div class="label">${l}</div><div class="value">${v}</div><div class="sub">${sub}</div></div>`).join("")}</div>
     <p class="rates-note">${fr.games ? `依 ${fr.games} 局 10 格紀錄計算` : "還沒有 10 格紀錄，輸入後會自動計算"}</p>`;
@@ -914,7 +914,7 @@ function openPlayer(name) {
   const bestDay = Math.max(...days.map((d) => d.avg));
   days.forEach((d) => { const t = frameRates((d.s.frames?.[name] || []).filter(Boolean)); d.clean = t.games ? (t.clean / t.games) * 100 : null; });
   const bestClean = Math.max(0, ...days.map((d) => d.clean || 0));
-  const dayTable = `<table><thead><tr><th>日期</th>${Array.from({ length: nGames }, (_, i) => `<th>第 ${i + 1} 局</th>`).join("")}<th>總分</th><th>均分</th><th>Clean Game</th><th>當日名次</th></tr></thead><tbody>` +
+  const dayTable = `<table><thead><tr><th>日期</th>${Array.from({ length: nGames }, (_, i) => `<th>第 ${i + 1} 局</th>`).join("")}<th>總分</th><th>均分</th><th>Clean Game %</th><th>當日名次</th></tr></thead><tbody>` +
     days.map((d) => `<tr><td>${(d.s.frames?.[name] || []).some(Boolean)
       ? `<button type="button" class="fr-score" data-frday="${data.sessions.indexOf(d.s)}" data-frn="${esc(name)}" title="查看當日 10 格明細">${esc(d.s.date)}</button>`
       : esc(d.s.date)}</td>${Array.from({ length: nGames }, (_, i) => {
