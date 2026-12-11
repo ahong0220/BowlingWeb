@@ -468,20 +468,11 @@ function placesOf(s) {
 // 競賽積分：五人階梯賽打完後，依最終排名第 1～5 名給分（由成績即時計算，不另外存）
 const LADDER_POINTS = [20, 15, 10, 5, 0];
 const signed = (v) => (v < 0 ? String(v) : `+${v}`);
-const ptCell = (v) => (v == null ? `<span class="muted">—</span>` : signed(v));
-function pointsMap(sessions) {
-  const map = new Map();
-  sessions.filter(isLadder).forEach((s) => {
-    ladder5(s)?.final?.forEach((n, i) => map.set(n, (map.get(n) || 0) + LADDER_POINTS[i]));
-  });
-  return map;
-}
 const lastBonus = (n) => allSessions.find((s) => s.mode === "league" && n in s.scores)?.bonus[n] ?? "";
 const modeTag = (m) => `<span class="mode-tag ${m}">${MODES[m]}</span>`;
 
 /* ---------- 統計 ---------- */
 function playerStats(sessions = data.sessions) {
-  const pts = pointsMap(sessions);
   const map = new Map();
   // 由舊到新，方便算近期
   [...sessions].reverse().forEach((s) => {
@@ -501,7 +492,6 @@ function playerStats(sessions = data.sessions) {
     const total = sum(p.games);
     return {
       name: p.name,
-      points: pts.get(p.name) ?? null,
       days: p.dates.size,
       count: p.games.length,
       total,
@@ -633,7 +623,6 @@ const COLS = [
   ["high", "最高分"], ["bestSeries", "單日最高總分"],
   ["strikeRate", "全倒率"], ["spareRate", "補中率"], ["splitRate", "開花率"], ["clean", "Clean Game"],
   ["over200", "200+ 局數"], ["over250", "250+ 局數"],
-  ["points", "競賽積分"],
 ];
 // 數字越小越好的欄位（開花率）
 const LOWER_BETTER = new Set(["splitRate"]);
@@ -681,7 +670,7 @@ function renderRanking(stats) {
       <td class="bar ${sortKey === "avg" && isTop(p) ? "best" : "strong"}" style="--w:${barW(p.avg, bestAvg)}">${fmt(p.avg)}</td>
       ${cell(p, "count", p.count)}
       ${cell(p, "high", p.high)}${cell(p, "bestSeries", p.bestSeries)}${cell(p, "strikeRate", pctCell(p.strikeRate))}${cell(p, "spareRate", pctCell(p.spareRate))}${cell(p, "splitRate", pctCell(p.splitRate))}${cell(p, "clean", numCell(p.clean))}
-      ${cell(p, "over200", p.over200)}${cell(p, "over250", p.over250)}${cell(p, "points", ptCell(p.points))}</tr>`).join("") + "</tbody>";
+      ${cell(p, "over200", p.over200)}${cell(p, "over250", p.over250)}</tr>`).join("") + "</tbody>";
   t.querySelectorAll("th.sortable").forEach((th) => th.onclick = () => {
     const k = th.dataset.k;
     if (k === sortKey) sortDir = -sortDir; else { sortKey = k; sortDir = k === "name" || LOWER_BETTER.has(k) ? 1 : -1; }
@@ -760,10 +749,8 @@ function monthHtml(m, list, avgOf, olderMonths) {
       p.bestSeries = Math.max(p.bestSeries, sum(g));
     }
   });
-  const pts = pointsMap(list.map(({ s }) => s));
-  const monthPts = Math.max(...pts.values());
   const rows = [...map.values()].map((p) => ({
-    ...p, points: pts.get(p.name) ?? null, days: p.dates.size, total: sum(p.games), avg: sum(p.games) / p.games.length,
+    ...p, days: p.dates.size, total: sum(p.games), avg: sum(p.games) / p.games.length,
     high: Math.max(...p.games), over200: p.games.filter((x) => x >= 200).length, over250: p.games.filter((x) => x >= 250).length,
     ...rateFields(p.fgames),
   })).sort((a, b) => b.avg - a.avg);
@@ -779,10 +766,10 @@ function monthHtml(m, list, avgOf, olderMonths) {
   const improved = rows.filter((r) => r.cmp.diff > 0).sort((a, b) => b.cmp.diff - a.cmp.diff)[0];
   const badge = improved ? `<span class="badge">本月進步最多：${plink(improved.name)} ↑ ${fmt(improved.cmp.diff)}</span>` : "";
   const table = `<table class="stick2">
-    <thead><tr><th>#</th><th>選手</th><th>月均分</th><th>較前次</th><th>局數</th><th>月總分</th><th>單日最高總分</th><th>最高分</th><th>全倒率</th><th>補中率</th><th>開花率</th><th>Clean Game</th><th>200+ 局數</th><th>250+ 局數</th><th>競賽積分</th></tr></thead>
+    <thead><tr><th>#</th><th>選手</th><th>月均分</th><th>較前次</th><th>局數</th><th>月總分</th><th>單日最高總分</th><th>最高分</th><th>全倒率</th><th>補中率</th><th>開花率</th><th>Clean Game</th><th>200+ 局數</th><th>250+ 局數</th></tr></thead>
     <tbody>${rows.map((r, i) => `<tr class="${i === 0 ? "top1" : ""}"><td>${medal(i)}</td><td style="text-align:left">${plink(r.name)}</td>
       <td class="bar ${r.avg === bestAvg ? "best" : "strong"}" style="--w:${barW(r.avg, bestAvg)}">${fmt(r.avg)}</td><td>${r.cmp.html}</td><td>${r.games.length}</td>
-      <td class="${r.total === monthTotal ? "best" : ""}">${r.total}</td><td class="${r.bestSeries === monthSeries ? "best" : ""}">${r.bestSeries}</td><td class="${r.high === monthHigh ? "best" : ""}">${r.high}</td>${rateTd(r, "strikeRate")}${rateTd(r, "spareRate")}${rateTd(r, "splitRate")}<td class="${r.clean && r.clean === bestOf("clean") ? "best" : ""}">${numCell(r.clean)}</td><td>${r.over200}</td><td>${r.over250}</td><td class="${r.points != null && r.points === monthPts ? "best" : ""}">${ptCell(r.points)}</td></tr>`).join("")}</tbody>
+      <td class="${r.total === monthTotal ? "best" : ""}">${r.total}</td><td class="${r.bestSeries === monthSeries ? "best" : ""}">${r.bestSeries}</td><td class="${r.high === monthHigh ? "best" : ""}">${r.high}</td>${rateTd(r, "strikeRate")}${rateTd(r, "spareRate")}${rateTd(r, "splitRate")}<td class="${r.clean && r.clean === bestOf("clean") ? "best" : ""}">${numCell(r.clean)}</td><td>${r.over200}</td><td>${r.over250}</td></tr>`).join("")}</tbody>
   </table>`;
   return `<section class="month" data-m="${m}">
     <details class="month-fold" data-rank="${m}" ${rankOpen(m) ? "open" : ""}>
@@ -912,7 +899,7 @@ function openPlayer(name) {
     ["全倒率", pct(fr.strike, fr.fresh), fr.fresh ? `${fr.strike} / ${fr.fresh}` : ""],
     ["補中率", pct(fr.spare, fr.chance), fr.chance ? `${fr.spare} / ${fr.chance}` : ""],
     ["開花率", pct(fr.split, fr.fresh), fr.fresh ? `${fr.split} / ${fr.fresh}` : ""],
-    ["Clean Game", fr.games ? `${fr.clean}<small class="unit">局</small>` : "—", fr.games ? `${fr.clean} / ${fr.games}` : ""],
+    ["Clean Game", pct(fr.clean, fr.games), fr.games ? `${fr.clean} / ${fr.games}` : ""],
   ];
   const ratesHtml = `<div class="rates">${rates.map(([l, v, sub]) => `<div class="rate"><div class="label">${l}</div><div class="value">${v}</div><div class="sub">${sub}</div></div>`).join("")}</div>
     <p class="rates-note">${fr.games ? `依 ${fr.games} 局 10 格紀錄計算` : "還沒有 10 格紀錄，輸入後會自動計算"}</p>`;
@@ -925,7 +912,7 @@ function openPlayer(name) {
     mlist.map((x) => `<tr><td>${monthLabel(x.m)}</td><td class="${x.avg === bestMonth ? "best" : "strong"}">${fmt(x.avg)}</td>${diffCell(x.diff)}<td>${x.total}</td><td>${x.games.length}</td><td>${x.days}</td><td>${x.high}</td></tr>`).join("") + `</tbody></table>`;
   const nGames = Math.max(...days.map((d) => d.a.length));
   const bestDay = Math.max(...days.map((d) => d.avg));
-  days.forEach((d) => { d.clean = rateFields((d.s.frames?.[name] || []).filter(Boolean)).clean; });
+  days.forEach((d) => { const t = frameRates((d.s.frames?.[name] || []).filter(Boolean)); d.clean = t.games ? (t.clean / t.games) * 100 : null; });
   const bestClean = Math.max(0, ...days.map((d) => d.clean || 0));
   const dayTable = `<table><thead><tr><th>日期</th>${Array.from({ length: nGames }, (_, i) => `<th>第 ${i + 1} 局</th>`).join("")}<th>總分</th><th>均分</th><th>Clean Game</th><th>當日名次</th></tr></thead><tbody>` +
     days.map((d) => `<tr><td>${(d.s.frames?.[name] || []).some(Boolean)
@@ -934,7 +921,7 @@ function openPlayer(name) {
       const v = d.a[i];
       const cls = typeof v !== "number" ? "" : v === p.high ? "day-high" : v >= 200 ? "game-high" : "";
       return `<td class="${cls}">${typeof v === "number" ? v : "—"}</td>`;
-    }).join("")}<td>${d.tot}</td><td class="${d.avg === bestDay ? "best" : "strong"}">${fmt(d.avg)}</td><td class="${d.clean && d.clean === bestClean ? "best" : ""}">${numCell(d.clean)}</td><td>${d.place} / ${d.people}</td></tr>`).join("") + `</tbody></table>`;
+    }).join("")}<td>${d.tot}</td><td class="${d.avg === bestDay ? "best" : "strong"}">${fmt(d.avg)}</td><td class="${d.clean && d.clean === bestClean ? "best" : ""}">${pctCell(d.clean)}</td><td>${d.place} / ${d.people}</td></tr>`).join("") + `</tbody></table>`;
 
   // 200+ 紀錄：前 10 高分
   const tops = days.flatMap((d) => d.a.map((v, gi) => ({ v, gi, d })))
