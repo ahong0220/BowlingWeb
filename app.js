@@ -443,7 +443,9 @@ function defaultSeeds(date, exclude) {
 }
 const tieNoteHtml = (s, last) => (last?.ties || []).map((t) => `<div class="tie-note">⚠ G${t.g + 1} ${isStep(s) ? "" : t.grp === "A" ? "捉對" : "三人組"}同分：${t.names.map(esc).join("、")}，需要一球加賽
     <button type="button" class="edit-only" data-tie="${esc(keyOf(s))}" data-tie-key="${t.key}" data-tie-names="${esc(JSON.stringify(t.names))}">輸入加賽結果</button></div>`).join("");
-// 群組畫面的淘汰賽：每局一張卡，只列真正上場的兩位；下一局等前一局分出勝負才出現
+// 淘汰賽還沒打到的局：[{ g 第幾局, n 等待的選手, i 排名 }]
+const stepWaiting = (seeds, from) => Array.from({ length: STEP_GAMES - from }, (_, k) => ({ g: from + k, n: seeds[3 - from - k], i: 3 - from - k }));
+// 群組畫面的淘汰賽：每局一張卡，只列真正上場的兩位；還沒打到的局先列出等待的選手，對手是前一局的勝者
 function duelCards(s) {
   const L = step5(s), key = esc(keyOf(s));
   const row = (rec, n, g) => {
@@ -455,7 +457,10 @@ function duelCards(s) {
   };
   return `<div class="ladder-box"><div class="ladder-title">五人淘汰賽${L.final ? ` <span class="st-champ">賽季冠軍　${esc(L.final[0])}</span>` : ""}</div>${tieNoteHtml(s, L.games[L.games.length - 1])}
     <div class="duel-cards">${L.games.map((rec, g) => `<div class="dc"><div class="dc-h">G${g + 1}</div>${rec.names.map((n) => row(rec, n, g)).join("")}
-      <button type="button" class="${rec.done ? "" : "primary"}" data-duel="${key}" data-dg="${g}">兩人一起輸入 10 格</button></div>`).join("")}</div></div>`;
+      <button type="button" class="${rec.done ? "" : "primary"}" data-duel="${key}" data-dg="${g}">兩人一起輸入 10 格</button></div>`).join("")}${stepWaiting(s.format.seeds, L.games.length).map(({ g, n, i }) => `<div class="dc wait"><div class="dc-h">G${g + 1}</div>
+      <div class="dc-row"><span class="seed-no">${i + 1}</span><span class="dc-n">${esc(n)}</span></div>
+      <div class="dc-row"><span class="seed-no">?</span><span class="dc-n">G${g} 勝者</span></div>
+      <div class="dc-wait">等 G${g} 分出勝負</div></div>`).join("")}</div></div>`;
 }
 // 淘汰賽的賽程表：由左下往右上，勝者一路挑戰上一位排名
 function stepHtml(s, pick) {
@@ -1949,7 +1954,9 @@ function edStepHtml() {
       <label class="dg-b">讓分<input class="bonus-in" inputmode="numeric" data-r="${ri}" value="${esc(r.bonus ?? "")}" placeholder="0" enterkeyhint="next"></label>
       <input class="score${hf ? " has-fr" : ""}" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next" data-r="${ri}" data-g="${gi}" value="${esc(r.scores[gi] ?? "")}" placeholder="${hf && !frDoneG(r.frames[gi]) ? "未打完" : "分數"}" ${hf ? 'readonly title="分數由 10 格紀錄計算"' : ""}>
       <button type="button" class="fr-open${hf ? " on" : ""}" data-r="${ri}" data-g="${gi}">${frLabel(r.frames?.[gi])}</button></div>`;
-  }).join("") + `</td></tr>`).join("") + `</tbody>`;
+  }).join("") + `</td></tr>`).join("") + stepWaiting(edSeeds, games.length).map(({ g, n, i }) => `<tr class="wait"><td class="dg-td"><div class="dg-h"><b>G${g + 1}</b><span class="dc-wait">等 G${g} 分出勝負</span></div>
+      <div class="dg-row"><span class="seed-name"><span class="seed-no">${i + 1}</span>${esc(n)}</span></div>
+      <div class="dg-row"><span class="seed-name"><span class="seed-no">?</span>G${g} 勝者</span></div></td></tr>`).join("") + `</tbody>`;
 }
 // 分數改了之後，若上場的選手或勝負有變就重畫（保留目前的輸入位置）
 function edStepRefresh() {

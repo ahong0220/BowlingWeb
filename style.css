@@ -934,3 +934,8 @@ body.arena .focus-sec ~ section h2.sec { margin-top: 36px; }
   #edGrid.step input.bonus-in { flex: 1; }
   #edGrid.step .fr-open { min-height: 40px; }
 }
+.dc.wait { border-style: dashed; background: none; }
+.dc.wait .dc-row { cursor: default; background: none; }
+.dc.wait .dc-n, #edGrid.step tr.wait .seed-name { color: var(--muted); }
+.dc-wait { color: var(--muted); font-size: .85rem; }
+.dc .dc-wait { text-align: center; margin: auto 0; padding: 8px 0; }
