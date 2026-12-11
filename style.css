@@ -887,3 +887,12 @@ body.arena #summary .card:nth-child(4) .value { color: var(--text); }
   .tk-view { overflow-x: auto; }
   .tk-copy { display: none; }
 }
+
+/* 階梯賽賽程表 */
+table.ladder.step td.st-none { background: none; }
+table.ladder.step td.st-cell { background-color: rgba(212,255,58,.10); border: 1px solid rgba(212,255,58,.22); }
+table.ladder.step td.wait { background-color: rgba(255,255,255,.03); border-style: dashed; border-color: var(--line-2); }
+table.ladder.step td.wait .ln, table.ladder.step td.st-lose .ln { color: var(--muted); font-weight: 400; }
+table.ladder.step td.st-win { background-color: rgba(212,255,58,.22); }
+table.ladder.step td.st-win .ln { color: var(--volt); }
+.st-champ { margin-left: 6px; padding: 1px 8px; border-radius: 999px; background: var(--volt); color: #0a0a0b; font-size: .72rem; font-weight: 600; }
