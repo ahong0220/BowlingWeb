@@ -560,7 +560,7 @@ function standings(stats) {
   return [...map.values()].sort((a, b) => b.points - a.points || (avg.get(b.name) || 0) - (avg.get(a.name) || 0));
 }
 
-/* ---------- 競賽跑馬燈（戰報）：把四格重點放在跑馬燈上，點一下看完整排名 ---------- */
+/* ---------- 競賽跑馬燈（賽季戰報）：點一下看完整排名 ---------- */
 let tickerHtml = "", tickerPaused = false;
 function renderTicker(cards) {
   const el = $("#ticker");
@@ -712,46 +712,51 @@ function renderSummary(st = []) {
     ["單日最高均分", `${fmt(dayAvg[0].v)}${gamesOf(dayAvg)}`, who(dayAvg), ""],
     ["本月最高均分", `${fmt(avgKing[0].v)}${gamesOf(avgKing)}`, whoMonth(avgKing), ""],
   ];
-  // 競賽模式：換成積分與冠軍的戰況
+  // 競賽模式：不顯示四格卡片，改用跑馬燈「賽季戰報」
+  if (byPoints()) {
+    el.innerHTML = "";
+    const news = battleNews(st, data.sessions[0]);
+    focusLists = news.map((x) => x.list);
+    renderTicker(news.map((x) => [x.label, x.value, x.sub]));
+    return;
+  }
+  renderTicker([]);
+  el.innerHTML = cards.map(([l, v, sub, cls], i) =>
+    `<div class="card focus-card" data-focus="${i}" role="button" tabindex="0" title="查看前 10 名"><div class="label">${l}<span class="focus-more">前 10 ›</span></div><div class="value ${cls}">${v}</div><div class="sub">${sub}</div></div>`).join("");
+}
+
+/* 賽季戰報：最新一次競賽的四個重點
+   積分領跑（本季積分最高）、本場贏家（當日第一名）、火力全開（當日最高分）、穩定輸出（當日最高均分） */
+function battleNews(st, s) {
+  const out = [], day = `${s.date.slice(5).replace("-", "/")}${s.note ? `・${esc(s.note)}` : ""}`;
+  const names = (a) => [...new Set(a)].map(esc).join("、");
+  const add = (label, who, sub, list) => out.push({ label, value: names(who), sub, list: { title: label, sub: dateTxt(s), ...list } });
+  const rows = Object.entries(s.scores).map(([n, a]) => ({ n, a, g: valid(a) })).filter((x) => x.g.length);
+  // 本季積分
   if (st.length) {
     const lead = st.filter((x) => x.rank === 1), next = st.find((x) => x.rank > 1);
-    const finals = ladderFinals(), last = finals[finals.length - 1];
-    const maxWin = Math.max(...st.map((x) => x.wins)), kings = st.filter((x) => x.wins === maxWin);
-    const names = (a) => a.map(esc).join("、");
-    const dayShort = (x) => x.date.slice(5).replace("-", "/");
-    const hi = focusLists[0];
-    const all = "本賽季累計";
-    focusLists = [
-      { title: "積分暫時排名", sub: all, head: ["積分", "單場第一", "場次"], list: st.map((x) => ({ v: x.points, n: x.name, x })),
-        row: ({ x }) => [x.points, x.wins, x.played] },
-      { title: "最近一場", sub: dateTxt(last.s), head: ["積分", "總分"], list: last.final.map((n, i) => ({ v: LADDER_POINTS[i], n })),
-        row: (x) => [signed(x.v), sum(valid(last.s.scores[x.n]))] },
-      { title: "單場第一次數", sub: all, head: ["單場第一", "場次"], list: st.map((x) => ({ v: x.wins, n: x.name, x })),
-        row: ({ x }) => [x.wins, x.played] },
-      hi,
-    ];
-    cards.splice(0, 4,
-      ["積分暫居第一", names(lead.map((x) => x.name)), `<b>${lead[0].points}</b> 分${lead.length > 1 ? "・並列" : next ? `・領先 ${lead[0].points - next.points} 分` : ""}`, "name"],
-      ["最近一場第一名", esc(last.final[0]), `${dayShort(last.s)}${last.s.note ? `・${esc(last.s.note)}` : ""}`, "name"],
-      ["最多單場第一", `${maxWin}<small class="unit">次</small>`, names(kings.map((x) => x.name)), ""],
-      ["本月最高分", high[0].v, who(high), ""]);
+    add("積分領跑", lead.map((x) => x.name), `<b>${lead[0].points}</b> 分${next && lead.length === 1 ? `・領先 ${lead[0].points - next.points} 分` : ""}`,
+      { sub: "本賽季累計", head: ["積分", "單場第一", "場次"], list: st.map((x) => ({ v: x.points, n: x.name, x })), row: ({ x }) => [x.points, x.wins, x.played] });
   }
-  // 淘汰賽冠軍才是真正的冠軍：有的話放在第一張
-  const champs = byPoints() ? seasonChamps() : [];
-  if (champs.length) {
-    const no = (i) => `第 ${champs.length - i} 季`;
-    const card = [st.length ? "衛冕冠軍" : `${no(0)}冠軍`, esc(champs[0].n), `${no(0)}淘汰賽・${champs[0].s.date.slice(5).replace("-", "/")}`, "name"];
-    const list = { title: "歷屆賽季冠軍", sub: "淘汰賽冠軍", head: ["賽季", "日期"], list: champs.map((x, i) => ({ v: 1, n: x.n, s: x.s, no: no(i) })),
-      row: (x) => [x.no, dateTxt(x.s)] };
-    const drop = st.length ? 2 : 3;   // 換掉最多單場第一（或原本的第四張）
-    cards.splice(drop, 1); focusLists.splice(drop, 1);
-    cards.unshift(card); focusLists.unshift(list);
+  // 當日第一名：淘汰賽打完是賽季冠軍；還沒打完時是目前的擂主（淘汰賽）或暫時領先者
+  const L = isLadder(s) ? ladder5(s) : null, step = isStep(s);
+  const duel = step && !L.final ? [...L.games].reverse().find((g) => g.res) : null;
+  if (!step || L.final || duel) {
+    const places = placesOf(s), first = duel ? [duel.res[0]] : rows.filter((x) => places.get(x.n)?.place === 1).map((x) => x.n);
+    const label = step ? (L.final ? "賽季冠軍" : "目前擂主") : L && !L.final ? "暫時領先" : "本場贏家";
+    const list = duel ? { head: ["分數"], list: duel.res.map((n, i) => ({ v: -i, n, t: s.scores[n][L.games.indexOf(duel)] })), row: (x) => [x.t] }
+      : { head: ["總分"], list: rows.map((x) => ({ v: -places.get(x.n).place, n: x.n, t: sum(x.g) })), row: (x) => [x.t] };
+    add(label, first, day, list);
   }
-  // 競賽模式的四格改由跑馬燈顯示
-  renderTicker(byPoints() ? cards : []);
-  if (byPoints()) { el.innerHTML = ""; return; }
-  el.innerHTML = cards.map(([l, v, sub, cls], i) =>
-    `<div class="card focus-card" data-focus="${i}" role="button" tabindex="0" title="查看排名"><div class="label">${l}<span class="focus-more">${focusLists[i].sub ? "排名" : "前 10"} ›</span></div><div class="value ${cls}">${v}</div><div class="sub">${sub}</div></div>`).join("");
+  // 當日最高分、最高均分（原始分數）
+  const all = rows.flatMap((x) => x.a.map((v, gi) => ({ v, n: x.n, gi, s })).filter((y) => typeof y.v === "number"));
+  const hi = Math.max(...all.map((x) => x.v)), his = all.filter((x) => x.v === hi);
+  add("火力全開", his.map((x) => x.n), `單局 <b>${hi}</b> 分${his.length === 1 ? `・第 ${his[0].gi + 1} 局` : ""}`,
+    { head: ["分數", "局次"], list: all, row: (x) => [frBtn(s, x.n, x.gi, x.v), `第 ${x.gi + 1} 局`] });
+  const avgs = rows.map((x) => ({ v: sum(x.g) / x.g.length, n: x.n, k: x.g.length })), top = Math.max(...avgs.map((x) => x.v));
+  add("穩定輸出", avgs.filter((x) => Math.abs(x.v - top) < 1e-9).map((x) => x.n), `均分 <b>${fmt(top)}</b>`,
+    { head: ["均分", "局數"], list: avgs, row: (x) => [fmt(x.v), x.k] });
+  return out;
 }
 
 /* 本月焦點：點卡片，彈出該項目的前 10 名 */
