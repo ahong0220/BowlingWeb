@@ -476,6 +476,70 @@ function pointsMap(sessions) {
   });
   return map;
 }
+// 打完的五人階梯賽（由舊到新）：[{ s, final }]
+const ladderFinals = () => data.sessions.filter(isLadder).map((s) => ({ s, final: ladder5(s).final })).filter((x) => x.final).reverse();
+/* 競賽積分榜：依積分排序（同分看均分），
+   rank 名次、prev 上一場之前的名次、wins 冠軍次數、played 場次、form 歷次名次、delta 最近一場拿到的積分 */
+function standings(stats) {
+  const finals = ladderFinals(), map = new Map();
+  if (!finals.length) return [];
+  const rankAll = (key, to) => {
+    const list = [...map.values()].filter((x) => x[key] != null).sort((a, b) => b[key] - a[key]);
+    list.forEach((x) => x[to] = 1 + list.filter((y) => y[key] > x[key]).length);
+  };
+  finals.forEach(({ final }, k) => {
+    if (k === finals.length - 1) map.forEach((x) => x.before = x.points);
+    final.forEach((n, i) => {
+      if (!map.has(n)) map.set(n, { name: n, points: 0, wins: 0, played: 0, form: [], delta: null });
+      const x = map.get(n);
+      x.points += LADDER_POINTS[i]; x.played++; x.form.push(i + 1);
+      if (i === 0) x.wins++;
+      if (k === finals.length - 1) x.delta = LADDER_POINTS[i];
+    });
+  });
+  rankAll("points", "rank"); rankAll("before", "prev");
+  const avg = new Map(stats.map((p) => [p.name, p.avg]));
+  return [...map.values()].sort((a, b) => b.points - a.points || (avg.get(b.name) || 0) - (avg.get(a.name) || 0));
+}
+
+/* ---------- 競賽跑馬燈 ---------- */
+let tickerHtml = "", tickerPaused = false;
+function renderTicker(st) {
+  const el = $("#ticker");
+  const items = st.map((x) => {
+    const mv = x.prev == null || x.prev === x.rank ? "" : x.prev > x.rank
+      ? `<i class="tk-up">▲${x.prev - x.rank}</i>` : `<i class="tk-down">▼${x.rank - x.prev}</i>`;
+    return `<a class="tk-item${x.rank === 1 ? " lead" : ""}" href="#p=${encodeURIComponent(x.name)}"><span class="tk-rk">${x.rank}</span><span class="tk-n">${esc(x.name)}</span><b>${x.points}</b><span class="tk-u">分</span>${mv}${x.delta != null ? `<span class="tk-d">上場 ${signed(x.delta)}</span>` : ""}</a>`;
+  });
+  const finals = st.length ? ladderFinals() : [], last = finals[finals.length - 1];
+  if (last) items.push(`<span class="tk-item tk-news"><em>最新戰報</em>${esc(last.s.date.slice(5).replace("-", "/"))}${last.s.note ? ` ${esc(last.s.note)}` : ""}　冠軍 <strong>${esc(last.final[0])}</strong></span>`);
+  const html = items.join("");
+  el.hidden = !html;
+  if (html === tickerHtml) return;   // 內容沒變就不重畫，跑馬燈才不會跳回開頭
+  tickerHtml = html;
+  layoutTicker();
+}
+function layoutTicker() {
+  const el = $("#ticker"), track = el.querySelector(".tk-track");
+  if (el.hidden) return;
+  track.innerHTML = `<div class="tk-group">${tickerHtml}</div>`;
+  const one = track.firstChild.getBoundingClientRect().width || 600;
+  const k = Math.max(1, Math.ceil(el.clientWidth / one));   // 內容不夠長就重複，捲動時才不會出現空白
+  const copy = (first) => `<div class="tk-group">${Array.from({ length: k }, (_, i) => first && !i ? tickerHtml : `<div class="tk-copy" aria-hidden="true">${tickerHtml.replaceAll("<a ", '<a tabindex="-1" ')}</div>`).join("")}</div>`;
+  track.innerHTML = copy(true) + copy(false);
+  track.style.animationDuration = `${Math.max(8, (one * k) / 55)}s`;
+}
+$("#tkPause").onclick = () => {
+  tickerPaused = !tickerPaused;
+  $("#ticker").classList.toggle("paused", tickerPaused);
+  $("#tkPause").textContent = tickerPaused ? "▶" : "❚❚";
+  $("#tkPause").setAttribute("aria-label", tickerPaused ? "繼續跑馬燈" : "暫停跑馬燈");
+};
+let tickerW = innerWidth;
+addEventListener("resize", () => { if (innerWidth !== tickerW) { tickerW = innerWidth; layoutTicker(); } });
+
+// 近 5 場名次的小圓點（左舊右新）
+const formHtml = (form) => form?.length ? `<span class="form">${form.slice(-5).map((p) => `<i class="f${p}">${p}</i>`).join("")}</span>` : numCell(null);
 // 競賽模式的排行榜以積分排序
 const byPoints = () => viewMode === "league";
 const lastBonus = (n) => allSessions.find((s) => s.mode === "league" && n in s.scores)?.bonus[n] ?? "";
@@ -532,14 +596,19 @@ function renderAll() {
   renderModeTabs();
   renderGroups();
   const stats = playerStats();
-  renderSummary();
+  const st = byPoints() ? standings(stats) : [];
+  document.body.classList.toggle("arena", byPoints());
+  $("#secFocus").textContent = st.length ? "競賽戰況" : "本月焦點";
+  $("#secRank").textContent = st.length ? "積分榜" : "生涯統計";
+  renderSummary(st);
+  renderTicker(st);
   renderRanking(stats);
   renderMonths();
   $("#playerList").innerHTML = stats.map((p) => `<option value="${esc(p.name)}">`).join("");
 }
 
 // 最上方卡片：以最近一個有紀錄的月份為準
-function renderSummary() {
+function renderSummary(st = []) {
   const el = $("#summary");
   if (!data.sessions.length) { el.innerHTML = ""; $("#curMonth").innerHTML = ""; return; }
   const m = data.sessions[0].date.slice(0, 7); // sessions 由新到舊
@@ -592,8 +661,32 @@ function renderSummary() {
     ["單日最高均分", `${fmt(dayAvg[0].v)}${gamesOf(dayAvg)}`, who(dayAvg), ""],
     ["本月最高均分", `${fmt(avgKing[0].v)}${gamesOf(avgKing)}`, whoMonth(avgKing), ""],
   ];
+  // 競賽模式：換成積分與冠軍的戰況
+  if (st.length) {
+    const lead = st.filter((x) => x.rank === 1), next = st.find((x) => x.rank > 1);
+    const finals = ladderFinals(), last = finals[finals.length - 1];
+    const maxWin = Math.max(...st.map((x) => x.wins)), kings = st.filter((x) => x.wins === maxWin);
+    const names = (a) => a.map(esc).join("、");
+    const dayShort = (x) => x.date.slice(5).replace("-", "/");
+    const hi = focusLists[0];
+    const all = "競賽累計";
+    focusLists = [
+      { title: "積分榜", sub: all, head: ["積分", "冠軍", "場次"], list: st.map((x) => ({ v: x.points, n: x.name, x })),
+        row: ({ x }) => [x.points, x.wins, x.played] },
+      { title: "最近一場", sub: dateTxt(last.s), head: ["積分", "總分"], list: last.final.map((n, i) => ({ v: LADDER_POINTS[i], n })),
+        row: (x) => [signed(x.v), sum(valid(last.s.scores[x.n]))] },
+      { title: "冠軍次數", sub: all, head: ["冠軍", "場次"], list: st.map((x) => ({ v: x.wins, n: x.name, x })),
+        row: ({ x }) => [x.wins, x.played] },
+      hi,
+    ];
+    cards.splice(0, 4,
+      ["積分榜首", names(lead.map((x) => x.name)), `<b>${lead[0].points}</b> 分${lead.length > 1 ? "・並列" : next ? `・領先 ${lead[0].points - next.points} 分` : ""}`, "name"],
+      ["最近一場冠軍", esc(last.final[0]), `${dayShort(last.s)}${last.s.note ? `・${esc(last.s.note)}` : ""}`, "name"],
+      ["最多冠軍", `${maxWin}<small class="unit">冠</small>`, names(kings.map((x) => x.name)), ""],
+      ["本月最高分", high[0].v, who(high), ""]);
+  }
   el.innerHTML = cards.map(([l, v, sub, cls], i) =>
-    `<div class="card focus-card" data-focus="${i}" role="button" tabindex="0" title="查看前 10 名"><div class="label">${l}<span class="focus-more">前 10 ›</span></div><div class="value ${cls}">${v}</div><div class="sub">${sub}</div></div>`).join("");
+    `<div class="card focus-card" data-focus="${i}" role="button" tabindex="0" title="查看排名"><div class="label">${l}<span class="focus-more">${st.length && i < 3 ? "排名" : "前 10"} ›</span></div><div class="value ${cls}">${v}</div><div class="sub">${sub}</div></div>`).join("");
 }
 
 /* 本月焦點：點卡片，彈出該項目的前 10 名 */
@@ -613,7 +706,7 @@ function openFocus(i) {
     else rows.push({ x, rank, out: true });
   });
   const shown = rows.filter((r) => !r.out);
-  $("#tvTitle").innerHTML = `${f.title}<span class="fv-sub">${monthLabel(focusMonth)}・前 10 名</span>`;
+  $("#tvTitle").innerHTML = `${f.title}<span class="fv-sub">${f.sub || `${monthLabel(focusMonth)}・前 10 名`}</span>`;
   $("#tvBody").innerHTML = `<div class="table-wrap"><table class="top-table"><thead><tr><th>#</th><th>選手</th>${f.head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>` +
     shown.map(({ x, rank }) => `<tr class="${rank === 1 ? "top1" : ""}"><td>${medal(rank - 1)}</td><td>${plink(x.n)}</td>${f.row(x).map((c, j) => `<td class="${j === 0 ? "strong" : ""}">${c}</td>`).join("")}</tr>`).join("") +
     `</tbody></table></div>`;
@@ -653,7 +746,10 @@ const numCell = (v) => (v == null ? `<span class="muted">—</span>` : v);
 const pctCell = (v) => (v == null ? `<span class="muted">—</span>` : `${fmt(v)}%`);
 
 function renderRanking(stats) {
-  const cols = byPoints() ? [COLS[0], ["points", "積分"], ...COLS.slice(1)] : COLS;
+  const st = byPoints() ? new Map(standings(stats).map((x) => [x.name, x])) : new Map();
+  stats.forEach((p) => { const x = st.get(p.name); Object.assign(p, { wins: x?.wins ?? null, played: x?.played ?? null, form: x?.form }); });
+  const cols = byPoints() ? [COLS[0], ["points", "積分"], ["wins", "冠軍"], ["played", "場次"], ["", "近 5 場"], ...COLS.slice(1)] : COLS;
+  if (!cols.some(([k]) => k === sortKey)) { sortKey = "avg"; sortDir = -1; }
   const t = $("#ranking");
   if (!stats.length) { t.innerHTML = `<tr><td class="empty">尚無資料。</td></tr>`; return; }
   // 切到競賽改用積分排序，切到其他模式時換回均分
@@ -683,10 +779,10 @@ function renderRanking(stats) {
   };
   const cell = (p, k, v) => `<td class="${k === sortKey && isTop(p) ? "best" : ""}">${v}</td>`;
   t.innerHTML =
-    `<thead><tr><th>#</th>${cols.map(([k, l]) => `<th class="sortable ${k === sortKey ? "sorted" : ""}" data-k="${k}">${l}${k === sortKey ? (sortDir < 0 ? " ▼" : " ▲") : ""}</th>`).join("")}</tr></thead><tbody>` +
+    `<thead><tr><th>#</th>${cols.map(([k, l]) => `<th class="${k ? "sortable" : ""} ${k === sortKey ? "sorted" : ""}" data-k="${k}">${l}${k === sortKey ? (sortDir < 0 ? " ▼" : " ▲") : ""}</th>`).join("")}</tr></thead><tbody>` +
     stats.map((p, i) => `<tr class="${isTop(p) ? "top1" : ""}"><td>${bestFirst && p[sortKey] != null ? medal(place(i) - 1) : `<span class="rk">${p[sortKey] == null ? "—" : place(i)}</span>`}</td>
       <td style="text-align:left">${plink(p.name)}</td>
-      ${byPoints() ? cell(p, "points", numCell(p.points)) : ""}
+      ${byPoints() ? cell(p, "points", numCell(p.points)) + cell(p, "wins", numCell(p.wins)) + cell(p, "played", numCell(p.played)) + `<td>${formHtml(p.form)}</td>` : ""}
       <td class="bar ${sortKey === "avg" && isTop(p) ? "best" : "strong"}" style="--w:${barW(p.avg, bestAvg)}">${fmt(p.avg)}</td>
       ${cell(p, "count", p.count)}
       ${cell(p, "high", p.high)}${cell(p, "bestSeries", p.bestSeries)}${cell(p, "strikeRate", pctCell(p.strikeRate))}${cell(p, "spareRate", pctCell(p.spareRate))}${cell(p, "splitRate", pctCell(p.splitRate))}${cell(p, "clean", numCell(p.clean))}

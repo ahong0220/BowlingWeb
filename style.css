@@ -841,3 +841,49 @@ table.ladder td.pick:hover { outline: 1.5px solid var(--volt); outline-offset: -
 #edSaveOnly[hidden] { display: none; }
 .error .ok { color: var(--volt); }
 #edAddPlayer[hidden], #edAddGame[hidden], #edRemoveGame[hidden], #enAddGame[hidden], #enRmGame[hidden] { display: none; }
+
+/* ---------- 競賽模式：跑馬燈與積分榜 ---------- */
+.ticker { display: flex; align-items: stretch; height: 52px; margin-top: 26px; background: #101109; border-block: 1px solid rgba(212,255,58,.28); overflow: hidden; }
+.ticker[hidden] { display: none; }
+.tk-label { flex: none; display: flex; align-items: center; padding: 0 30px 0 max(4vw, 16px); background: var(--volt); color: #0a0a0b; font: 700 .95rem var(--zh); letter-spacing: .06em; clip-path: polygon(0 0, 100% 0, calc(100% - 14px) 100%, 0 100%); }
+.tk-view { flex: 1; overflow: hidden; -webkit-mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 40px), transparent); }
+.tk-track { display: flex; width: max-content; height: 100%; animation: tkRun 30s linear infinite; }
+.tk-group, .tk-copy { display: flex; flex: none; height: 100%; }
+@keyframes tkRun { to { transform: translateX(-50%); } }
+.tk-view:has(a:focus-visible) .tk-track, .ticker.paused .tk-track { animation-play-state: paused; }
+@media (hover: hover) { .tk-view:hover .tk-track { animation-play-state: paused; } }
+.tk-item { flex: none; display: flex; align-items: center; gap: 9px; padding: 0 26px; white-space: nowrap; color: var(--text); text-decoration: none; border-right: 1px solid var(--line); font-size: .95rem; }
+a.tk-item:hover { background: rgba(212,255,58,.08); }
+.tk-rk { font: 600 .8rem var(--num); color: var(--muted); min-width: 22px; height: 22px; line-height: 22px; text-align: center; border-radius: 6px; background: rgba(255,255,255,.08); }
+.tk-item.lead .tk-rk { background: var(--volt); color: #0a0a0b; }
+.tk-n { font-weight: 500; }
+.tk-item b { font: 700 1.3rem var(--num); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+.tk-item.lead b { color: var(--volt); }
+.tk-u, .tk-d { color: var(--muted); font-size: .8rem; }
+.tk-u { margin-left: -5px; }
+.tk-item i { font: 600 .75rem var(--num); }
+.tk-up { color: var(--volt); }
+.tk-down { color: var(--red); }
+.tk-news em { font-style: normal; font-weight: 600; font-size: .78rem; color: var(--orange); border: 1px solid rgba(255,159,10,.45); border-radius: 6px; padding: 1px 7px; }
+.tk-news strong { color: var(--volt); font-weight: 600; }
+.tk-pause { flex: none; width: 48px; padding: 0; border: 0; border-radius: 0; background: transparent; color: var(--muted); font-size: .75rem; cursor: pointer; }
+.tk-pause:hover { color: var(--text); }
+.ticker:not([hidden]) + main > h2.sec:first-child { margin-top: 36px; }
+body.arena #summary .card:first-child .value { color: var(--volt); }
+body.arena #summary .card:nth-child(4) .value { color: var(--text); }
+.form { display: inline-flex; gap: 4px; }
+.form i { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; font: 600 .75rem var(--num); background: rgba(255,255,255,.07); color: var(--muted); }
+.form i.f1 { background: var(--volt); color: #0a0a0b; }
+.form i.f2 { background: rgba(212,255,58,.22); color: var(--volt); }
+.form i.f3 { background: rgba(255,255,255,.16); color: var(--text); }
+@media (max-width: 600px) {
+  .ticker { height: 46px; margin-top: 18px; }
+  .tk-label { font-size: .85rem; padding-right: 24px; }
+  .tk-item { padding: 0 18px; font-size: .88rem; gap: 7px; }
+  .tk-pause { width: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tk-track { animation: none; }
+  .tk-view { overflow-x: auto; }
+  .tk-copy { display: none; }
+}
