@@ -886,8 +886,6 @@ body.arena .focus-sec, body.arena #summary { display: none; }
 body.arena .focus-sec ~ section h2.sec { margin-top: 36px; }
 
 /* 淘汰賽：同時輸入兩位選手的 10 格 */
-.duel-btns { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 2px 10px; }
-.duel-btns button { padding: 8px 16px; font-size: .9rem; }
 .duel-side { padding: 10px; border: 1px solid var(--line); border-radius: 14px; cursor: pointer; }
 .duel-side + .duel-side { margin-top: 10px; }
 .duel-side.on { border-color: var(--volt); background: rgba(212,255,58,.05); }
@@ -901,4 +899,38 @@ body.arena .focus-sec ~ section h2.sec { margin-top: 36px; }
   .duel-side { padding: 8px; }
   .frame-dialog.duel .fr-hint { display: none; }
   .frame-dialog.duel .fr-pad button { padding: 10px 0; }
+}
+.duel-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; }
+.dc { padding: 12px; border: 1px solid var(--line-2); border-radius: 14px; background: rgba(0,0,0,.25); display: flex; flex-direction: column; gap: 6px; }
+.dc-h { font: 600 .85rem var(--num); color: var(--muted); }
+.dc-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; border-radius: 10px; background: var(--glass); cursor: pointer; }
+.dc-row:hover { background: var(--glass-2); }
+.dc-row.win { background: rgba(212,255,58,.14); }
+.dc-row.lose .dc-n, .dc-row.lose .dc-s { color: var(--muted); }
+.dc-n { font-weight: 500; }
+.dc-w { font-size: .7rem; font-weight: 600; color: #0a0a0b; background: var(--volt); border-radius: 999px; padding: 0 7px; }
+.dc-s { margin-left: auto; font-family: var(--num); white-space: nowrap; }
+.dc-s b { font-size: 1.1rem; font-weight: 600; }
+.dc-s small { color: var(--volt); margin-left: 3px; }
+.dc-s small.tb { color: var(--orange); margin-right: 6px; }
+.dc button { margin-top: 2px; padding: 10px; font-size: .9rem; }
+#edGrid.step tr { display: block; }
+#edGrid.step td.dg-td { display: block; padding: 12px; border: 0; text-align: left; }
+#edGrid.step tbody, #edGrid.step { display: block; }
+.dg-h { display: flex; align-items: center; justify-content: space-between; margin-bottom: 8px; }
+.dg-h b { font: 600 1rem var(--num); color: var(--volt); }
+.dg-h button { padding: 8px 16px; font-size: .88rem; }
+.dg-row { display: grid; grid-template-columns: minmax(0, 1fr) auto 84px 92px; gap: 10px; align-items: center; padding: 6px 8px; border-radius: 10px; }
+.dg-row.win { background: rgba(212,255,58,.08); }
+#edGrid.step label.dg-b { flex-direction: row; align-items: center; gap: 6px; white-space: nowrap; }
+#edGrid.step input.score { width: 100%; text-align: center; }
+#edGrid.step input.bonus-in { width: 56px; text-align: center; }
+#edGrid.step .fr-open { margin: 0; padding: 8px 4px; font-size: .78rem; }
+@media (max-width: 600px) {
+  #edGrid.step tr { padding: 0; }
+  #edGrid.step td.dg-td { padding: 10px; }
+  .dg-row { grid-template-columns: minmax(0, 1fr) 1fr 1fr; padding: 8px 6px; gap: 6px 8px; }
+  .dg-row .seed-name { grid-column: 1 / -1; }
+  #edGrid.step input.bonus-in { flex: 1; }
+  #edGrid.step .fr-open { min-height: 40px; }
 }

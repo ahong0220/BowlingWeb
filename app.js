@@ -346,8 +346,6 @@ const isStep = (s) => isLadder(s) && s.format.type === "step5";               //
 const isPts = (s) => isLadder(s) && !isStep(s);                               // 積分賽
 const fixedGames = (s) => (isStep(s) ? STEP_GAMES : LADDER_PLAN.length);
 const STEP_GAMES = 4;
-// 淘汰賽：排名第 i+1 位最早從第幾局開始打（0 起算）
-const stepFirst = (i) => Math.min(3, Math.max(0, 3 - i));
 const LADDER_PLAN = ["AB", "AB", "C", "AB", "AB", "C"];   // 共 6 局
 // 五人積分賽：
 //   G1、G2、G4、G5：A 組＝第 1、2 位捉對；B 組＝第 3–5 位三人比
@@ -445,8 +443,23 @@ function defaultSeeds(date, exclude) {
 }
 const tieNoteHtml = (s, last) => (last?.ties || []).map((t) => `<div class="tie-note">⚠ G${t.g + 1} ${isStep(s) ? "" : t.grp === "A" ? "捉對" : "三人組"}同分：${t.names.map(esc).join("、")}，需要一球加賽
     <button type="button" class="edit-only" data-tie="${esc(keyOf(s))}" data-tie-key="${t.key}" data-tie-names="${esc(JSON.stringify(t.names))}">輸入加賽結果</button></div>`).join("");
+// 群組畫面的淘汰賽：每局一張卡，只列真正上場的兩位；下一局等前一局分出勝負才出現
+function duelCards(s) {
+  const L = step5(s), key = esc(keyOf(s));
+  const row = (rec, n, g) => {
+    const v = s.scores[n]?.[g], b = bonusOf(s, n), tb = s.format.ties?.[`${g}A`]?.[n];
+    const fr = s.frames[n]?.[g], part = fr && !frDoneG(fr);
+    const sc = typeof v === "number" ? `<b>${v}</b>${b ? `<small>+${b}</small>` : ""}` : part ? `<small>第 ${bowlGame(fr.r).frame + 1} 格</small>` : '<span class="muted">—</span>';
+    const cls = rec.res ? (rec.res[0] === n ? " win" : " lose") : "";
+    return `<div class="dc-row${cls}" data-gpick="${key}" data-gpn="${esc(n)}" title="只輸入 ${esc(n)} 的分數"><span class="seed-no">${s.format.seeds.indexOf(n) + 1}</span><span class="dc-n">${esc(n)}</span>${rec.res?.[0] === n ? '<span class="dc-w">勝</span>' : ""}<span class="dc-s">${tb ? `<small class="tb">加賽 ${tb.join("/")}</small>` : ""}${sc}</span></div>`;
+  };
+  return `<div class="ladder-box"><div class="ladder-title">五人淘汰賽${L.final ? ` <span class="st-champ">賽季冠軍　${esc(L.final[0])}</span>` : ""}</div>${tieNoteHtml(s, L.games[L.games.length - 1])}
+    <div class="duel-cards">${L.games.map((rec, g) => `<div class="dc"><div class="dc-h">G${g + 1}</div>${rec.names.map((n) => row(rec, n, g)).join("")}
+      <button type="button" class="${rec.done ? "" : "primary"}" data-duel="${key}" data-dg="${g}">兩人一起輸入 10 格</button></div>`).join("")}</div></div>`;
+}
 // 淘汰賽的賽程表：由左下往右上，勝者一路挑戰上一位排名
 function stepHtml(s, pick) {
+  if (pick) return duelCards(s);
   const L = step5(s), sd = s.format.seeds;
   const cell = (i, g) => {
     const top = i === 3 - g, bot = i === 4 - g;   // 上：被挑戰的排名；下：挑戰者（第 1 局是排名五）
@@ -460,9 +473,7 @@ function stepHtml(s, pick) {
     return `<td class="st-cell${cls}${pk ? " pick" : ""}"${pk}><span class="ln">${esc(n)}</span><span class="ls">${sc}</span></td>`;
   };
   const rows = [0, 1, 2, 3, 4].map((i) => `<tr><th>${i + 1}</th>${[0, 1, 2, 3].map((g) => cell(i, g)).join("")}<td class="l-final">${L.final ? `${medal(i)} ${plink(L.final[i])}${i === 0 ? ' <span class="st-champ">賽季冠軍</span>' : ""}` : '<span class="muted">—</span>'}</td></tr>`).join("");
-  // 群組畫面：每一局的對戰按鈕，一次輸入兩位選手的 10 格
-  const duels = pick ? `<div class="duel-btns">${L.games.map((rec, g) => `<button type="button" class="edit-only${rec.done ? "" : " primary"}" data-duel="${esc(keyOf(s))}" data-dg="${g}">G${g + 1}　${esc(rec.names[0])} vs ${esc(rec.names[1])}</button>`).join("")}</div>` : "";
-  return `<div class="ladder-box"><div class="ladder-title">五人淘汰賽 <span class="hint">從第四、五名開始，勝者往上挑戰下一位，G4 勝者就是賽季冠軍</span></div>${tieNoteHtml(s, L.games[L.games.length - 1])}${duels}
+  return `<div class="ladder-box"><div class="ladder-title">五人淘汰賽 <span class="hint">從第四、五名開始，勝者往上挑戰下一位，G4 勝者就是賽季冠軍</span></div>${tieNoteHtml(s, L.games[L.games.length - 1])}
     <div class="table-wrap"><table class="ladder step stick1"><thead><tr><th>排名</th>${[1, 2, 3, 4].map((g) => `<th>G${g}</th>`).join("")}<th>最終名次</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 // 每日紀錄上方的賽程表（列＝位置、欄＝G1–G6，與賽制圖相同的排法）
@@ -1481,7 +1492,22 @@ function openDuel(s, gi) {
     const b = s.bonus[name] ?? lastBonus(name);
     return { name, fr, sp, cur: firstHole(fr), had: !!g, score: !g && typeof v === "number" ? v : null, bonus: b ? String(b) : "" };
   });
-  duel = { key: keyOf(s), gi, sides, dirty: false, manual: false };
+  showDuel({ key: keyOf(s), gi, sides });
+}
+// 編輯畫面的對戰輸入：先寫回編輯表格，按儲存／完成時才存進資料庫
+function openEdDuel(gi) {
+  const rec = edStepGames()[gi];
+  if (!rec) return;
+  const sides = rec.names.map((name) => {
+    const row = edRows.find((x) => x.name === name), g = row.frames?.[gi], v = parseScore((row.scores[gi] ?? "").trim());
+    const { fr, sp } = g ? rollsToFrames(g) : { fr: Array.from({ length: 10 }, () => []), sp: new Set() };
+    return { name, row, fr, sp, cur: firstHole(fr), had: !!g, score: !g && v != null && !Number.isNaN(v) ? v : null, bonus: row.bonus ?? "" };
+  });
+  showDuel({ gi, sides, local: true });
+}
+function showDuel(d) {
+  const { gi, sides } = d;
+  duel = { dirty: false, manual: false, ...d };
   frEdit = sides[0];
   duelNext();
   $("#frTitle").textContent = `淘汰賽 G${gi + 1}`;
@@ -1507,7 +1533,7 @@ function duelSwitch(x) {
 // 退格：沒有手動指定選手時，退回整場最後打的那一球（可能是另一位選手的）
 function duelBack() {
   if (duel.manual || (frEdit.cur && frEdit.fr[frEdit.cur.f][frEdit.cur.j] != null)) return;
-  const last = (x) => x.fr.findLastIndex((a) => a.length), [a, b] = duel.sides;
+  const last = (x) => x.fr.reduce((t, a, i) => (a.length ? i : t), -1), [a, b] = duel.sides;
   const to = last(b) >= last(a) ? b : a;
   if (to !== frEdit) { frEdit = to; frEdit.cur = firstHole(to.fr); }
 }
@@ -1532,6 +1558,18 @@ async function saveDuel() {
     if (any || x.had) jobs.push({ x, sc, any, bonus });
   }
   const d = duel;
+  if (d.local) {
+    for (const x of d.sides) x.row.bonus = x.bonus;
+    for (const { x, sc, any } of jobs) {
+      x.row.frames = x.row.frames || [];
+      x.row.frames[d.gi] = any ? packFrames(x.fr, x.sp) : null;
+      x.row.scores[d.gi] = sc.done ? String(sc.total) : "";
+    }
+    d.dirty = false;
+    $("#frameDlg").close();
+    drawGrid();
+    return;
+  }
   for (const { x, sc, any, bonus } of jobs) {
     const s = allSessions.find((y) => keyOf(y) === d.key);   // 每次都用最新資料，只改這一局
     if (!s) return err("找不到這個群組，可能已被刪除。");
@@ -1774,6 +1812,7 @@ function openEditor(idx = -1, finish = false) {
     edImages = [];
     $("#edDelete").hidden = true;
   }
+  edLadder = edStep = false;   // 清掉上一次編輯的賽制狀態，syncFormat 會重新判斷
   drawGrid();
   syncFormat();
   syncBonusCol();
@@ -1889,13 +1928,44 @@ function playerPicker(r, ri) {
   </div>`;
 }
 
+// 編輯中的淘汰賽：依目前輸入的分數推出每一局上場的兩位；排名還沒選好時為空
+function edStepGames() {
+  if (edSeeds.some((n) => !n) || new Set(edSeeds).size !== 5) return [];
+  const scores = {}, bonus = {};
+  edRows.forEach((r) => {
+    scores[r.name] = Array.from({ length: STEP_GAMES }, (_, i) => { const v = parseScore((r.scores[i] ?? "").trim()); return Number.isNaN(v) ? null : v; });
+    bonus[r.name] = parseBonus(r.bonus ?? "") || 0;
+  });
+  return step5({ mode: "league", scores, bonus, format: { type: "step5", seeds: edSeeds, ties: editingSession?.format?.ties } }).games;
+}
+let edStepSig = "";
+function edStepHtml() {
+  const games = edStepGames();
+  edStepSig = JSON.stringify(games.map((g) => [g.names, g.res]));
+  if (!games.length) return `<tbody><tr><td class="dg-td">請先選好排名一～五。</td></tr></tbody>`;
+  return `<tbody>` + games.map((rec, gi) => `<tr><td class="dg-td"><div class="dg-h"><b>G${gi + 1}</b><button type="button" data-edduel="${gi}">兩人一起輸入 10 格</button></div>` + rec.names.map((n) => {
+    const ri = edRows.findIndex((x) => x.name === n), r = edRows[ri], hf = !!r.frames?.[gi];
+    return `<div class="dg-row${rec.res?.[0] === n ? " win" : ""}"><span class="seed-name"><span class="seed-no">${edSeeds.indexOf(n) + 1}</span>${esc(n)}${rec.res?.[0] === n ? '<span class="dc-w">勝</span>' : ""}</span>
+      <label class="dg-b">讓分<input class="bonus-in" inputmode="numeric" data-r="${ri}" value="${esc(r.bonus ?? "")}" placeholder="0" enterkeyhint="next"></label>
+      <input class="score${hf ? " has-fr" : ""}" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next" data-r="${ri}" data-g="${gi}" value="${esc(r.scores[gi] ?? "")}" placeholder="${hf && !frDoneG(r.frames[gi]) ? "未打完" : "分數"}" ${hf ? 'readonly title="分數由 10 格紀錄計算"' : ""}>
+      <button type="button" class="fr-open${hf ? " on" : ""}" data-r="${ri}" data-g="${gi}">${frLabel(r.frames?.[gi])}</button></div>`;
+  }).join("") + `</td></tr>`).join("") + `</tbody>`;
+}
+// 分數改了之後，若上場的選手或勝負有變就重畫（保留目前的輸入位置）
+function edStepRefresh() {
+  if (!edStep || JSON.stringify(edStepGames().map((g) => [g.names, g.res])) === edStepSig) return;
+  const a = document.activeElement, at = a?.closest?.("#edGrid") && a.matches("input") ? `#edGrid input.${a.classList.contains("score") ? "score" : "bonus-in"}[data-r="${a.dataset.r}"]${a.dataset.g ? `[data-g="${a.dataset.g}"]` : ""}` : "";
+  drawGrid();
+  if (at) document.querySelector(at)?.focus();
+}
 function drawGrid() {
   const t = $("#edGrid");
-  t.innerHTML = `<thead><tr><th>選手</th><th class="bonus-col" title="競賽每一局都會加上這個分數">加分</th>${Array.from({ length: edGames }, (_, i) => `<th>第 ${i + 1} 局</th>`).join("")}<th>均分</th><th></th></tr></thead><tbody>` +
+  t.classList.toggle("step", edStep);
+  t.innerHTML = edStep ? edStepHtml() : `<thead><tr><th>選手</th><th class="bonus-col" title="競賽每一局都會加上這個分數">加分</th>${Array.from({ length: edGames }, (_, i) => `<th>第 ${i + 1} 局</th>`).join("")}<th>均分</th><th></th></tr></thead><tbody>` +
     edRows.map((r, ri) => `<tr>
       <td class="nm">${edLadder ? `<span class="seed-name"><span class="seed-no">${ri + 1}</span>${esc(r.name || "（未選）")}</span>` : playerPicker(r, ri)}</td>
       <td class="bonus-col" data-l="加分"><input class="bonus-in" inputmode="numeric" data-r="${ri}" value="${esc(r.bonus ?? "")}" placeholder="0" enterkeyhint="next"></td>
-      ${Array.from({ length: edGames }, (_, gi) => { const hf = !!r.frames?.[gi], off = edStep && gi < stepFirst(ri) && !hf && !(r.scores[gi] ?? ""); return `<td class="sc" data-l="第 ${gi + 1} 局"><div class="sc-wrap"><input class="score${hf ? " has-fr" : ""}" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next" data-r="${ri}" data-g="${gi}" value="${esc(r.scores[gi] ?? "")}" ${off ? 'disabled placeholder="—"' : ""} ${hf ? `readonly placeholder="${frDoneG(r.frames[gi]) ? "" : "未打完"}" title="分數由 10 格紀錄計算；點「10 格」修改"` : ""}><button type="button" class="fr-open${hf ? " on" : ""}" data-r="${ri}" data-g="${gi}" ${off ? "disabled" : ""} title="輸入這一局的 10 格紀錄">${frLabel(r.frames?.[gi])}</button></div></td>`; }).join("")}
+      ${Array.from({ length: edGames }, (_, gi) => { const hf = !!r.frames?.[gi]; return `<td class="sc" data-l="第 ${gi + 1} 局"><div class="sc-wrap"><input class="score${hf ? " has-fr" : ""}" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next" data-r="${ri}" data-g="${gi}" value="${esc(r.scores[gi] ?? "")}" ${hf ? `readonly placeholder="${frDoneG(r.frames[gi]) ? "" : "未打完"}" title="分數由 10 格紀錄計算；點「10 格」修改"` : ""}><button type="button" class="fr-open${hf ? " on" : ""}" data-r="${ri}" data-g="${gi}" title="輸入這一局的 10 格紀錄">${frLabel(r.frames?.[gi])}</button></div></td>`; }).join("")}
       <td class="avg" data-r="${ri}" data-l="均分"></td>
       <td class="rmc">${edLadder ? "" : `<button type="button" class="rm" data-rm="${ri}" title="移除">✕</button>`}</td></tr>`).join("") + "</tbody>";
   // 選好選手後，若加分是空的，自動帶入他上次競賽的加分
@@ -1919,8 +1989,13 @@ function drawGrid() {
   });
   t.querySelectorAll("input.bonus-in").forEach((i) => i.oninput = () => {
     edRows[i.dataset.r].bonus = i.value.trim();
+    t.querySelectorAll(`input.bonus-in[data-r="${i.dataset.r}"]`).forEach((x) => { if (x !== i) x.value = i.value; });   // 淘汰賽：同一位選手會出現在好幾局
     updateRowAvg(+i.dataset.r);
   });
+  if (edStep) {
+    t.querySelectorAll("input").forEach((i) => i.onchange = () => setTimeout(edStepRefresh));
+    t.querySelectorAll("[data-edduel]").forEach((b) => b.onclick = () => openEdDuel(+b.dataset.edduel));
+  }
   t.querySelectorAll("input.score").forEach((i) => i.oninput = () => {
     edRows[i.dataset.r].scores[i.dataset.g] = i.value.trim();
     updateRowAvg(+i.dataset.r);
@@ -1997,7 +2072,8 @@ function updateRowAvg(ri) {
   const b = parseBonus(r.bonus ?? "");
   if (bi) bi.classList.toggle("invalid", Number.isNaN(b));
   const avg = vals.length ? sum(vals) / vals.length : null;
-  $(`#edGrid td.avg[data-r="${ri}"]`).textContent = avg == null ? "—" : getEdMode() === "league" && b > 0 ? `${fmt(avg)} → ${fmt(avg + b)}` : fmt(avg);
+  const at = $(`#edGrid td.avg[data-r="${ri}"]`);
+  if (at) at.textContent = avg == null ? "—" : getEdMode() === "league" && b > 0 ? `${fmt(avg)} → ${fmt(avg + b)}` : fmt(avg);
 }
 
 $("#edAddPlayer").onclick = () => { edRows.push({ name: "", bonus: "", scores: [] }); drawGrid(); $(`#edGrid select.name-sel[data-r="${edRows.length - 1}"]`).focus(); };
@@ -2185,7 +2261,7 @@ function renderGroups() {
       <span class="grp-place">${esc(s.note) || '<span class="muted">—</span>'}</span>
       <span class="grp-who">${names.length ? `已輸入 ${names.length} 人：${names.map(esc).join("、")}` : '<span class="muted">還沒有人輸入</span>'}</span>
       <span class="grp-act"><button type="button" class="primary" data-gentry="${esc(keyOf(s))}">輸入我的分數</button><button type="button" data-gedit="${esc(keyOf(s))}">編輯全部／完成</button></span>
-      ${isLadder(s) ? `<div class="grp-ladder">${ladderHtml(s, true)}<p class="hint">${isStep(s) ? "按上面的對戰按鈕，可以同時輸入兩位選手的 10 格；" : ""}點賽程表上選手的格子，可以直接輸入他的分數。</p></div>` : ""}
+      ${isLadder(s) ? `<div class="grp-ladder">${ladderHtml(s, true)}<p class="hint">${isStep(s) ? "按「兩人一起輸入 10 格」會輪流輸入；點選手那一列則只輸入他一人的分數。" : "點賽程表上選手的格子，可以直接輸入他的分數。"}</p></div>` : ""}
     </div>`;
   }).join("") : "";
   const find = (k) => allSessions.find((s) => keyOf(s) === k);
@@ -2237,14 +2313,15 @@ function drawEntry() {
     </select>
     <input id="enName" value="${esc(isNew ? enRow.name : "")}" placeholder="輸入新選手姓名" ${isNew ? "" : "hidden"}>`;
   $("#enBonusRow").hidden = enSession.mode !== "league";
+  const duels = s && isStep(s) && enRow.name ? step5(s).games : null;
   $("#enGames").innerHTML = Array.from({ length: enGames }, (_, gi) => {
     const hf = !!enRow.frames?.[gi];
-    // 淘汰賽：還沒輪到的局不顯示（已有分數的照樣顯示）
-    if (s && isStep(s) && enRow.name && gi < stepFirst(s.format.seeds.indexOf(enRow.name)) && !hf && !(enRow.scores[gi] ?? "")) return "";
+    // 淘汰賽：沒有上場的局不顯示（已有分數的照樣顯示）
+    if (duels && !duels[gi]?.names.includes(enRow.name) && !hf && !(enRow.scores[gi] ?? "")) return "";
     return `<div class="en-g"><span class="en-l">第 ${gi + 1} 局</span>
       <input class="score${hf ? " has-fr" : ""}" inputmode="numeric" pattern="[0-9]*" enterkeyhint="next" data-g="${gi}" value="${esc(enRow.scores[gi] ?? "")}" placeholder="${hf ? "未打完" : "分數"}" ${hf ? 'readonly title="分數由 10 格紀錄計算"' : ""}>
       <button type="button" class="fr-open${hf ? " on" : ""}" data-g="${gi}">${frLabel(enRow.frames?.[gi])}</button></div>`;
-  }).join("");
+  }).join("") || '<p class="hint">這位選手還沒輪到上場，等前一局分出勝負後就能輸入。</p>';
   $("#enSel").onchange = () => {
     const v = $("#enSel").value;
     if (v === NEW_PLAYER) { enRow.isNew = true; enRow.name = ""; $("#enName").hidden = false; $("#enName").focus(); $("#enRemove").hidden = true; }
