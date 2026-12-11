@@ -939,3 +939,4 @@ body.arena .focus-sec ~ section h2.sec { margin-top: 36px; }
 .dc.wait .dc-n, #edGrid.step tr.wait .seed-name { color: var(--muted); }
 .dc-wait { color: var(--muted); font-size: .85rem; }
 .dc .dc-wait { text-align: center; margin: auto 0; padding: 8px 0; }
+.duel-tap { font-size: .72rem; color: var(--muted); border: 1px solid var(--line-2); border-radius: 999px; padding: 1px 8px; white-space: nowrap; }

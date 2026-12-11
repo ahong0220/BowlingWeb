@@ -457,7 +457,7 @@ function duelCards(s) {
   };
   return `<div class="ladder-box"><div class="ladder-title">五人淘汰賽${L.final ? ` <span class="st-champ">賽季冠軍　${esc(L.final[0])}</span>` : ""}</div>${tieNoteHtml(s, L.games[L.games.length - 1])}
     <div class="duel-cards">${L.games.map((rec, g) => `<div class="dc"><div class="dc-h">G${g + 1}</div>${rec.names.map((n) => row(rec, n, g)).join("")}
-      <button type="button" class="${rec.done ? "" : "primary"}" data-duel="${key}" data-dg="${g}">兩人一起輸入 10 格</button></div>`).join("")}${stepWaiting(s.format.seeds, L.games.length).map(({ g, n, i }) => `<div class="dc wait"><div class="dc-h">G${g + 1}</div>
+      <button type="button" class="${rec.done ? "" : "primary"}" data-duel="${key}" data-dg="${g}">輸入</button></div>`).join("")}${stepWaiting(s.format.seeds, L.games.length).map(({ g, n, i }) => `<div class="dc wait"><div class="dc-h">G${g + 1}</div>
       <div class="dc-row"><span class="seed-no">${i + 1}</span><span class="dc-n">${esc(n)}</span></div>
       <div class="dc-row"><span class="seed-no">?</span><span class="dc-n">G${g} 勝者</span></div>
       <div class="dc-wait">等 G${g} 分出勝負</div></div>`).join("")}</div></div>`;
@@ -1486,7 +1486,7 @@ function openFrameEditor(ri, gi, row = edRows[ri], redraw = drawGrid) {
   $("#frameDlg").showModal();
 }
 /* 對戰輸入：同一局的兩位選手一起輸入 10 格。
-   sides 各自有 { name, fr, sp, cur, bonus }，frEdit 指向目前正在輸入的那一位；一格打完自動換另一位 */
+   sides 各自有 { name, fr, sp, cur, bonus }，frEdit 指向目前正在輸入的那一位；點另一位的計分板才會切換 */
 let duel = null;
 function openDuel(s, gi) {
   const rec = step5(s).games[gi];
@@ -1512,9 +1512,8 @@ function openEdDuel(gi) {
 }
 function showDuel(d) {
   const { gi, sides } = d;
-  duel = { dirty: false, manual: false, ...d };
-  frEdit = sides[0];
-  duelNext();
+  duel = { dirty: false, ...d };
+  frEdit = sides.find((x) => !scoreFrames(x.fr).done) || sides[0];   // 從還沒打完的那位開始
   $("#frTitle").textContent = `淘汰賽 G${gi + 1}`;
   $("#frClear").hidden = true;
   $("#frError").textContent = "";
@@ -1522,31 +1521,16 @@ function showDuel(d) {
   drawFrameEditor();
   $("#frameDlg").showModal();
 }
-// 換到該打的人：比較兩人打到第幾格，落後的先；一樣時上面那位先
-function duelNext() {
-  const [a, b] = duel.sides, at = (x) => firstHole(x.fr)?.f ?? 10;
-  frEdit = at(b) < at(a) ? b : a;
-  frEdit.cur = firstHole(frEdit.fr);
-  duel.manual = false;
-}
 function duelSwitch(x) {
   if (x === frEdit) return;
   frEdit = x;
   frEdit.cur = firstHole(x.fr);
-  duel.manual = true;
-}
-// 退格：沒有手動指定選手時，退回整場最後打的那一球（可能是另一位選手的）
-function duelBack() {
-  if (duel.manual || (frEdit.cur && frEdit.fr[frEdit.cur.f][frEdit.cur.j] != null)) return;
-  const last = (x) => x.fr.reduce((t, a, i) => (a.length ? i : t), -1), [a, b] = duel.sides;
-  const to = last(b) >= last(a) ? b : a;
-  if (to !== frEdit) { frEdit = to; frEdit.cur = firstHole(to.fr); }
 }
 function drawDuel() {
   $("#frBoard").innerHTML = duel.sides.map((x, i) => {
     const on = x === frEdit, sc = scoreFrames(x.fr), any = x.fr.some((a) => a.length);
     const pts = sc.done ? `總分 <b>${sc.total}</b>` : any ? `MAX <b>${maxScore(x.fr)}</b>` : x.score != null ? `已輸入 <b>${x.score}</b>` : "";
-    return `<div class="duel-side${on ? " on" : ""}" data-side="${i}"><div class="duel-h"><span class="duel-n">${esc(x.name)}</span>${on ? '<span class="duel-now">輸入中</span>' : ""}<label class="duel-b">讓分<input inputmode="numeric" data-db="${i}" value="${esc(x.bonus)}" placeholder="0"></label><span class="fr-total">${pts}</span></div>${boardFrames(x.fr, x.sp, on ? x.cur : null, true)}</div>`;
+    return `<div class="duel-side${on ? " on" : ""}" data-side="${i}"><div class="duel-h"><span class="duel-n">${esc(x.name)}</span>${on ? '<span class="duel-now">輸入中</span>' : '<span class="duel-tap">點此輸入</span>'}<label class="duel-b">讓分<input inputmode="numeric" data-db="${i}" value="${esc(x.bonus)}" placeholder="0"></label><span class="fr-total">${pts}</span></div>${boardFrames(x.fr, x.sp, on ? x.cur : null, true)}</div>`;
   }).join("");
   $("#frBoard").querySelectorAll("[data-db]").forEach((i) => i.oninput = () => { duel.sides[i.dataset.db].bonus = i.value.trim(); duel.dirty = true; });
   $("#frTotal").innerHTML = "";
@@ -1626,7 +1610,7 @@ function drawFrameEditor() {
   document.querySelectorAll("#frPad [data-k]").forEach((btn) => {
     const k = btn.dataset.k;
     let ok;
-    if (k === "back") ok = (duel && !duel.manual ? duel.sides : [frEdit]).some((x) => x.fr.some((a) => a.length));
+    if (k === "back") ok = fr.some((a) => a.length);
     else if (k === "split") ok = splitOk(fr, tgt);
     else if (!st.ok) ok = false;
     else if (k === "X") ok = st.fresh;
@@ -1640,7 +1624,7 @@ function drawFrameEditor() {
   $("#frDone").textContent = sides.every((x) => scoreFrames(x.fr).done) ? "完成" : "先存到這裡";
 }
 function frameKey(k) {
-  if (duel) { duel.dirty = true; if (k === "back") duelBack(); }
+  if (duel) duel.dirty = true;
   const e = frEdit, { fr, sp } = e;
   if (k === "back") {
     let p = e.cur;
@@ -1667,7 +1651,6 @@ function frameKey(k) {
     tidyFrame(f);
     // 輸入後跳到下一個還沒填的球（從頭找第一個空位）
     e.cur = firstHole(fr);
-    if (duel) { duel.manual = false; if (frameDone(fr, f)) duelNext(); }   // 這一格打完，換另一位選手
   }
   drawFrameEditor();
 }
@@ -1691,7 +1674,6 @@ $("#frBoard").addEventListener("click", (e) => {
   if (!ballState(fr, f, j).ok) j = Math.min(fr[f].length, j);          // 不能跳過前面還沒填的球
   while (j > 0 && !ballState(fr, f, j).ok) j--;
   frEdit.cur = { f, j };
-  if (duel) duel.manual = true;
   drawFrameEditor();
 });
 $("#frameDlg").addEventListener("keydown", (e) => {
@@ -1948,7 +1930,7 @@ function edStepHtml() {
   const games = edStepGames();
   edStepSig = JSON.stringify(games.map((g) => [g.names, g.res]));
   if (!games.length) return `<tbody><tr><td class="dg-td">請先選好排名一～五。</td></tr></tbody>`;
-  return `<tbody>` + games.map((rec, gi) => `<tr><td class="dg-td"><div class="dg-h"><b>G${gi + 1}</b><button type="button" data-edduel="${gi}">兩人一起輸入 10 格</button></div>` + rec.names.map((n) => {
+  return `<tbody>` + games.map((rec, gi) => `<tr><td class="dg-td"><div class="dg-h"><b>G${gi + 1}</b><button type="button" data-edduel="${gi}">輸入</button></div>` + rec.names.map((n) => {
     const ri = edRows.findIndex((x) => x.name === n), r = edRows[ri], hf = !!r.frames?.[gi];
     return `<div class="dg-row${rec.res?.[0] === n ? " win" : ""}"><span class="seed-name"><span class="seed-no">${edSeeds.indexOf(n) + 1}</span>${esc(n)}${rec.res?.[0] === n ? '<span class="dc-w">勝</span>' : ""}</span>
       <label class="dg-b">讓分<input class="bonus-in" inputmode="numeric" data-r="${ri}" value="${esc(r.bonus ?? "")}" placeholder="0" enterkeyhint="next"></label>
@@ -2268,7 +2250,7 @@ function renderGroups() {
       <span class="grp-place">${esc(s.note) || '<span class="muted">—</span>'}</span>
       <span class="grp-who">${names.length ? `已輸入 ${names.length} 人：${names.map(esc).join("、")}` : '<span class="muted">還沒有人輸入</span>'}</span>
       <span class="grp-act"><button type="button" class="primary" data-gentry="${esc(keyOf(s))}">輸入我的分數</button><button type="button" data-gedit="${esc(keyOf(s))}">編輯全部／完成</button></span>
-      ${isLadder(s) ? `<div class="grp-ladder">${ladderHtml(s, true)}<p class="hint">${isStep(s) ? "按「兩人一起輸入 10 格」會輪流輸入；點選手那一列則只輸入他一人的分數。" : "點賽程表上選手的格子，可以直接輸入他的分數。"}</p></div>` : ""}
+      ${isLadder(s) ? `<div class="grp-ladder">${ladderHtml(s, true)}<p class="hint">${isStep(s) ? "按「輸入」可以輸入兩位選手的 10 格；點選手那一列則只輸入他一人的分數。" : "點賽程表上選手的格子，可以直接輸入他的分數。"}</p></div>` : ""}
     </div>`;
   }).join("") : "";
   const find = (k) => allSessions.find((s) => keyOf(s) === k);
