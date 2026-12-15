@@ -339,12 +339,13 @@ function cleanFormat(f) {
   if (!size) return {};
   const seeds = Array.isArray(f.seeds) ? f.seeds.map((n) => String(n || "")) : [];
   return FIXED5.has(f.type) && size === 5 && seeds.length === 5 && new Set(seeds).size === 5 && seeds.every(Boolean)
-    ? { size, type: f.type, seeds, ties: cleanTies(f.ties) } : { size, type: "", seeds: [] };
+    ? { size, type: f.type, seeds, ties: cleanTies(f.ties), ...(f.type === "ladder5" && +f.games === 5 ? { games: 5 } : {}) } : { size, type: "", seeds: [] };
 }
 const isLadder = (s) => s.mode === "league" && FIXED5.has(s.format?.type);   // 五人賽制（積分賽或淘汰賽）
 const isStep = (s) => isLadder(s) && s.format.type === "step5";               // 淘汰賽
 const isPts = (s) => isLadder(s) && !isStep(s);                               // 積分賽
-const fixedGames = (s) => (isStep(s) ? STEP_GAMES : LADDER_PLAN.length);
+const fixedGames = (s) => (isStep(s) ? STEP_GAMES : planOf(s).length);
+const planOf = (s) => LADDER_PLAN.slice(0, s.format?.games === 5 ? 5 : 6);   // 積分賽可選 5 局（拿掉 G6）或 6 局
 const STEP_GAMES = 4;
 const LADDER_PLAN = ["AB", "AB", "C", "AB", "AB", "C"];   // 共 6 局
 // 五人積分賽：
@@ -396,15 +397,16 @@ function ladder5(s) {
   const games = [];
   const ties = [];   // 需要加賽但還沒有結果的組別
   const play = (idx, g, grp) => groupRank(s, idx.map((i) => pos[i]), g, grp, ties);
-  for (let g = 0; g < LADDER_PLAN.length; g++) {
-    const ab = LADDER_PLAN[g] === "AB";
+  const plan = planOf(s);
+  for (let g = 0; g < plan.length; g++) {
+    const ab = plan[g] === "AB";
     const A = ab ? [0, 1] : [], B = ab ? [2, 3, 4] : [1, 2, 3], bye = ab ? [] : [0, 4];
     const ra = ab ? play(A, g, "A") : [], rb = play(B, g, "B");
     const rec = { pos: [...pos], A, B, bye, ra, rb, done: !!(ra && rb), ties: ties.filter((t) => t.g === g) };
     games.push(rec);
     if (!rec.done) return { games, final: null };
     if (!ab) pos = [pos[0], ...rb, pos[4]];
-    else if (LADDER_PLAN[g + 1] === "C") pos = [ra[0], ra[1], ...rb];
+    else if (plan[g + 1] !== "AB") pos = [ra[0], ra[1], ...rb];   // 下一局輪空制或已是最後一局：A 組排前兩位
     else pos = [ra[0], rb[0], ra[1], rb[1], rb[2]];
   }
   return { games, final: pos };
@@ -501,11 +503,14 @@ function ladderHtml(s, pick = false) {   // pick：群組畫面，點選手的�
     const pk = pick ? ` data-gpick="${esc(keyOf(s))}" data-gpn="${esc(n)}" title="輸入 ${esc(n)} 的分數"` : "";
     return `<td class="${cls}${win ? " win" : ""}${lose ? " lose" : ""}${pick ? " pick" : ""}"${pk}><span class="ln">${esc(n)}</span><span class="ls">${sc}</span></td>`;
   };
-  const rows = [0, 1, 2, 3, 4].map((i) => `<tr><th>${i + 1}</th>${LADDER_PLAN.map((_, g) => cell(L.games[g], i, g)).join("")}<td class="l-final">${L.final ? `${medal(i)} ${plink(L.final[i])}` : '<span class="muted">—</span>'}</td><td class="l-pts${LADDER_POINTS[i] < 0 ? " neg" : ""}">${L.final ? signed(LADDER_POINTS[i]) : '<span class="muted">—</span>'}</td></tr>`).join("");
+  const plan = planOf(s), cur = L.final ? -1 : L.games.length - 1;
+  // 群組畫面：點表頭的 G1、G2… 可以一次輸入該局所有選手的 10 格
+  const head = (g) => pick ? `<th><button type="button" class="lh-btn${g === cur ? " on" : ""}" data-duel="${esc(keyOf(s))}" data-dg="${g}" title="輸入 G${g + 1} 所有選手的 10 格">G${g + 1}</button></th>` : `<th>G${g + 1}</th>`;
+  const rows = [0, 1, 2, 3, 4].map((i) => `<tr><th>${i + 1}</th>${plan.map((_, g) => cell(L.games[g], i, g)).join("")}<td class="l-final">${L.final ? `${medal(i)} ${plink(L.final[i])}` : '<span class="muted">—</span>'}</td><td class="l-pts${LADDER_POINTS[i] < 0 ? " neg" : ""}">${L.final ? signed(LADDER_POINTS[i]) : '<span class="muted">—</span>'}</td></tr>`).join("");
   const last = L.games[L.games.length - 1];
   const tieNote = tieNoteHtml(s, last);
   return `<div class="ladder-box"><div class="ladder-title">五人積分賽 <span class="hint">綠＝A組、紅＝B組、灰＝輪空；▲ 下一局升到上組、▼ 下一局降到下組</span></div>${tieNote}
-    <div class="table-wrap"><table class="ladder stick1"><thead><tr><th>位置</th>${LADDER_PLAN.map((_, g) => `<th>G${g + 1}</th>`).join("")}<th>排名</th><th>積分</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
+    <div class="table-wrap"><table class="ladder stick1"><thead><tr><th>位置</th>${plan.map((_, g) => head(g)).join("")}<th>排名</th><th>積分</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 // 選手最近一次競賽的加分（新增紀錄時自動帶入）
 // 某場紀錄的名次：競賽依加分後總分，練習依均分；回傳 Map(選手 → { place, people, hcp })
@@ -1529,7 +1534,6 @@ function showDuel(d) {
 const uniBtns = (n, attr, label, cur = -1) => `<div class="uni"><span class="uni-l">統一輸入</span>${Array.from({ length: n }, (_, g) => `<button type="button" class="${g === cur ? "primary" : ""}" ${attr(g)}>${label(g)}</button>`).join("")}</div>`;
 function groupUni(s) {
   const key = esc(keyOf(s)), attr = (g) => `data-duel="${key}" data-dg="${g}"`;
-  if (isLadder(s)) return uniBtns(LADDER_PLAN.length, attr, (g) => `G${g + 1}`, ladder5(s).final ? -1 : ladder5(s).games.length - 1);
   const used = Math.max(0, ...[...Object.values(s.scores), ...Object.values(s.frames)].map((a) => a.length));
   return uniBtns(Math.max(3, used + 1), attr, (g) => `第 ${g + 1} 局`);
 }
@@ -1796,6 +1800,7 @@ function openEditor(idx = -1, finish = false) {
   if (s) {
     $("#editorTitle").textContent = `編輯 ${s.date}`;
     edSize = isStep(s) ? "5s" : s.format?.size ? String(s.format.size) : "";
+    edLadderN = fixedGames(s) === 5 ? 5 : 6;
     edSeeds = isLadder(s) ? [...s.format.seeds] : defaultSeeds(s.date, keyOf(s));
     $("#edDate").value = s.date;
     syncDateText();
@@ -1810,6 +1815,7 @@ function openEditor(idx = -1, finish = false) {
   } else {
     $("#editorTitle").textContent = "新增紀錄";
     edSize = "";
+    edLadderN = 6;
     edSeeds = defaultSeeds(new Date().toLocaleDateString("sv-SE"));
     $("#edDate").value = new Date().toLocaleDateString("sv-SE");
     syncDateText();
@@ -1862,7 +1868,7 @@ function syncBonusCol() {
 document.querySelectorAll('input[name="edMode"]').forEach((r) => r.onchange = () => { syncFormat(); syncBonusCol(); });
 
 // 競賽：先選人數；五人時使用淘汰賽制，排名一～五決定選手順序
-let edSize = "", edSeeds = [], edLadder = false, edStep = false;
+let edSize = "", edSeeds = [], edLadder = false, edStep = false, edLadderN = 6;
 function syncFormat() {
   const league = getEdMode() === "league";
   $("#edFmtRow").hidden = !league;
@@ -1877,16 +1883,18 @@ function syncFormat() {
   $("#editor").classList.toggle("need-size", league && isNew && !edSize);
   $("#edFmtNote").textContent = !league ? "" : !edSize ? (isNew ? "請先選擇競賽人數" : "")
     : edStep ? "五人淘汰賽（共 4 局）：排名一～五預設為本季積分排名，可以調整；打完後積分歸零、開始新賽季"
-    : edLadder ? "五人積分賽（共 6 局）：排名一～五預設為上次競賽結束的排名，可以調整"
+    : edLadder ? `五人積分賽（共 ${edLadderN} 局）：排名一～五預設為上次競賽結束的排名，可以調整`
     : "這個人數還沒有賽制，依加分後總分排名";
   // 五人淘汰賽：選手與局數（6 局）都是固定的
+  $("#edLadderNBox").hidden = !edLadder || edStep;
+  $("#edLadderN").value = String(edLadderN);
   $("#edAddPlayer").hidden = edLadder;
   $("#edAddGame").hidden = edLadder;
   $("#edRemoveGame").hidden = edLadder;
   drawSeeds();
   if (edLadder) {
     syncLadderRows();
-    edGames = edStep ? STEP_GAMES : LADDER_PLAN.length;
+    edGames = edStep ? STEP_GAMES : edLadderN;
   }
   if ($("#editor").open || edLadder) drawGrid();
 }
@@ -1915,6 +1923,15 @@ $("#edSize").onchange = () => {
     const old = editingSession, type = edSize === "5s" ? "step5" : "ladder5";
     edSeeds = old && old.format?.type === type ? [...old.format.seeds] : (edSize === "5s" ? stepSeeds : defaultSeeds)($("#edDate").value || "9999", old && keyOf(old));
   }
+  syncFormat();
+};
+$("#edLadderN").onchange = () => {
+  const n = +$("#edLadderN").value;
+  if (n < edLadderN && edRows.some((r) => (r.scores[5] ?? "").trim() || r.frames?.[5]) && !confirm("G6 已經有分數，改成 5 局會刪掉 G6 的分數，確定嗎？")) {
+    $("#edLadderN").value = String(edLadderN);
+    return;
+  }
+  edLadderN = n;
   syncFormat();
 };
 
@@ -2122,7 +2139,7 @@ $("#editorForm").onsubmit = async (e) => {
   const mode = getEdMode();
   if (mode === "league" && !editingSession && !edSize) return err("請先選擇競賽人數。");
   if (edLadder && (edSeeds.some((n) => !n) || new Set(edSeeds).size !== 5)) return err("五人賽制需要選好排名一～五的 5 位不同選手。");
-  const format = mode === "league" && edSize ? cleanFormat({ size: parseInt(edSize, 10), type: edStep ? "step5" : edLadder ? "ladder5" : "", seeds: edLadder ? edSeeds : [], ties: editingSession?.format?.ties }) : {};
+  const format = mode === "league" && edSize ? cleanFormat({ size: parseInt(edSize, 10), type: edStep ? "step5" : edLadder ? "ladder5" : "", seeds: edLadder ? edSeeds : [], games: edLadderN, ties: editingSession?.format?.ties }) : {};
   if (!editingSession && getEdKind() === "group") {
     const ex = !hasIds && allSessions.find((s) => s.date === date && s.mode === mode);
     if (ex) return err(`${date} 已經有「${MODES[mode]}」的紀錄了。要在同一天建立多筆，請先在 Supabase 執行 migrate-011-multi-sessions.sql。`);
@@ -2277,8 +2294,8 @@ function renderGroups() {
       <span class="grp-place">${esc(s.note) || '<span class="muted">—</span>'}</span>
       <span class="grp-who">${names.length ? `已輸入 ${names.length} 人：${names.map(esc).join("、")}` : '<span class="muted">還沒有人輸入</span>'}</span>
       <span class="grp-act"><button type="button" class="primary" data-gentry="${esc(keyOf(s))}">輸入我的分數</button><button type="button" data-gedit="${esc(keyOf(s))}">編輯全部／完成</button></span>
-      ${isStep(s) ? "" : groupUni(s)}
-      ${isLadder(s) ? `<div class="grp-ladder">${ladderHtml(s, true)}<p class="hint">${isStep(s) ? "按「輸入」可以輸入兩位選手的 10 格；點選手那一列則只輸入他一人的分數。" : "點賽程表上選手的格子，可以直接輸入他的分數。"}</p></div>` : ""}
+      ${isLadder(s) ? "" : groupUni(s)}
+      ${isLadder(s) ? `<div class="grp-ladder">${ladderHtml(s, true)}<p class="hint">${isStep(s) ? "按「輸入」可以輸入兩位選手的 10 格；點選手那一列則只輸入他一人的分數。" : "點表頭的 G1、G2…可以一次輸入該局五位選手的 10 格；點選手的格子則只輸入他一人的分數。"}</p></div>` : ""}
     </div>`;
   }).join("") : "";
   const find = (k) => allSessions.find((s) => keyOf(s) === k);

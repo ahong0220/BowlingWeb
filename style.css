@@ -945,3 +945,6 @@ table.ladder.step td.st-win .ln { color: var(--volt); }
 .frame-dialog.duel .duel-side + .duel-side { margin-top: 8px; }
 .duel-add { width: 100%; margin-top: 8px; min-height: 42px; }
 main > section:first-child h2.sec { margin-top: 36px; }
+.fmt-size[hidden] { display: none !important; }
+.ladder th .lh-btn { padding: 4px 12px; font: 600 .85rem var(--num); border-radius: 999px; min-height: 0; }
+.ladder th .lh-btn.on { background: var(--volt); color: #0a0a0b; border-color: var(--volt); }

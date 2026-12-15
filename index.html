@@ -7,7 +7,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@200;300;400;500;600;700&family=Noto+Sans+TC:wght@300;400;500;700&display=swap">
-<link rel="stylesheet" href="style.css?v=20261212q">
+<link rel="stylesheet" href="style.css?v=20261212r">
 </head>
 <body>
 <div id="pageLoader" class="page-loader" role="status" aria-label="載入中"><div class="spinner"></div><p>載入中…</p></div>
@@ -97,6 +97,12 @@
           <option value="">請選擇…</option>
           <option value="5">5 人（積分賽）</option>
           <option value="5s">5 人（淘汰賽）</option>
+        </select>
+      </label>
+      <label class="fmt-size" id="edLadderNBox" hidden>局數
+        <select id="edLadderN">
+          <option value="6">6 局</option>
+          <option value="5">5 局（不打 G6）</option>
         </select>
       </label>
       <span id="edFmtNote" class="hint"></span>
@@ -266,7 +272,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <script>/* 主要 CDN 偶爾載入失敗時，改用備用來源，否則會變成看不到登入、只顯示舊的備份資料 */
 if (!window.supabase) document.write('<script src="https://unpkg.com/@supabase/supabase-js@2"><\/script>');</script>
-<script src="config.js?v=20261212q"></script>
-<script src="app.js?v=20261212q"></script>
+<script src="config.js?v=20261212r"></script>
+<script src="app.js?v=20261212r"></script>
 </body>
 </html>
