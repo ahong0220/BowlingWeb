@@ -711,6 +711,12 @@ dialog.frame-dialog.view { max-height: 90dvh; overflow-y: auto; }
 .fv-day b { font-size: 1.2rem; }
 
 /* 本月焦點：卡片可點，彈出前 10 名 */
+.focus-card { cursor: pointer; transition: background .15s; }
+.focus-card:hover { background: var(--glass); }
+.focus-card:focus-visible { outline: 1.5px solid var(--volt); outline-offset: -2px; }
+.focus-more { float: right; font-size: .75rem; color: var(--faint); font-weight: 400; transition: color .15s; }
+.focus-card:hover .focus-more { color: var(--volt); }
+#summary .card:nth-child(4) .value, #summary .card:nth-child(4) .value a { color: var(--volt); }
 .top-dialog { width: min(560px, 96vw); }
 .top-table th:nth-child(2), .top-table td:nth-child(2) { text-align: left; }
 .top-table td, .top-table th { white-space: nowrap; }
@@ -944,7 +950,6 @@ table.ladder.step td.st-win .ln { color: var(--volt); }
 .frame-dialog.duel .duel-h .fr-total:nth-child(3) { margin-left: auto; }
 .frame-dialog.duel .duel-side + .duel-side { margin-top: 8px; }
 .duel-add { width: 100%; margin-top: 8px; min-height: 42px; }
-main > section:first-child h2.sec { margin-top: 36px; }
 .fmt-size[hidden] { display: none !important; }
 .ladder th .lh-btn { padding: 4px 12px; font: 600 .85rem var(--num); border-radius: 999px; min-height: 0; }
 .ladder th .lh-btn.on { background: var(--volt); color: #0a0a0b; border-color: var(--volt); }

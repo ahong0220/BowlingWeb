@@ -587,11 +587,11 @@ function standings(stats) {
 
 /* ---------- 競賽跑馬燈（賽季戰報）：點一下看完整排名 ---------- */
 let tickerHtml = "", tickerPaused = false;
-function renderTicker(cards, label = "") {
+function renderTicker(cards, label = "", off = 0) {   // off：點項目時對應 focusLists 的起始位置
   const el = $("#ticker");
   el.querySelector(".tk-label").textContent = label;
   el.setAttribute("aria-label", `${label}跑馬燈`);
-  const html = cards.map(([l, v, sub], i) => `<button type="button" class="tk-item" data-focus="${i}" title="查看排名"><span class="tk-l">${l}</span><b>${v}</b><span class="tk-d">${sub}</span></button>`).join("");
+  const html = cards.map(([l, v, sub], i) => `<button type="button" class="tk-item" data-focus="${i + off}" title="查看排名"><span class="tk-l">${l}</span><b>${v}</b><span class="tk-d">${sub}</span></button>`).join("");
   el.hidden = !html;
   if (html === tickerHtml) return;   // 內容沒變就不重畫，跑馬燈才不會跳回開頭
   tickerHtml = html;
@@ -682,7 +682,8 @@ function renderAll() {
 
 // 最上方卡片：以最近一個有紀錄的月份為準
 function renderSummary(st = []) {
-  if (!data.sessions.length) { $("#curMonth").innerHTML = ""; renderTicker([]); return; }
+  const el = $("#summary");
+  if (!data.sessions.length) { el.innerHTML = ""; $("#curMonth").innerHTML = ""; renderTicker([]); return; }
   const m = data.sessions[0].date.slice(0, 7); // sessions 由新到舊
   $("#curMonth").innerHTML = `<span class="yr">${m.slice(0, 4)}</span><b>${+m.slice(5)}</b><span class="mo">月</span>`;
   const sess = data.sessions.filter((s) => s.date.startsWith(m));
@@ -723,18 +724,28 @@ function renderSummary(st = []) {
       row: (x) => [fmt(x.v), x.g, x.days] },
   ];
   focusMonth = m;
-  // 競賽模式：跑馬燈播報最新一次競賽（賽季戰報）
-  if (byPoints()) {
-    const news = battleNews(st, data.sessions[0]);
-    focusLists = news.map((x) => x.list);
-    renderTicker(news.map((x) => [x.label, x.value, x.sub]), "賽季戰報");
-    return;
-  }
-  // 練習、全部：跑馬燈播報本月焦點（同分的人一起列出）
+  // 四格卡片：本月焦點（每個模式都顯示）
   const uniq = (a) => [...new Set(a)];
   const who = (list) => uniq(list.map((x) => esc(x.n))).join("、");
   const when = (list) => uniq(list.map((x) => x.d.slice(5).replace("-", "/"))).join("、");
   const gamesOf = (list) => `${uniq(list.map((x) => x.g)).join("／")} 局`;
+  const whoDay = (list) => list.map((x) => `${esc(x.n)}・${x.d.slice(5).replace("-", "/")}`).join("；");
+  const unit = (list) => `<small class="unit">${gamesOf(list)}</small>`;
+  const cards = [
+    ["本月最高分", high[0].v, whoDay(high)],
+    ["單日最高總分", `${series[0].v}${unit(series)}`, whoDay(series)],
+    ["單日最高均分", `${fmt(dayAvg[0].v)}${unit(dayAvg)}`, whoDay(dayAvg)],
+    ["本月最高均分", `${fmt(avgKing[0].v)}${unit(avgKing)}`, avgKing.map((x) => `${esc(x.n)}・${+m.slice(5)} 月`).join("；")],
+  ];
+  el.innerHTML = cards.map(([l, v, sub], i) =>
+    `<div class="card focus-card" data-focus="${i}" role="button" tabindex="0" title="查看前 10 名"><div class="label">${l}<span class="focus-more">前 10 ›</span></div><div class="value">${v}</div><div class="sub">${sub}</div></div>`).join("");
+  // 跑馬燈：競賽播報最新一次競賽（賽季戰報），練習、全部播報本月焦點
+  if (byPoints()) {
+    const news = battleNews(st, data.sessions[0]);
+    focusLists.push(...news.map((x) => x.list));
+    renderTicker(news.map((x) => [x.label, x.value, x.sub]), "賽季戰報", 4);
+    return;
+  }
   renderTicker([
     ["本月最高分", who(high), `<b>${high[0].v}</b> 分・${when(high)}`],
     ["單日最高總分", who(series), `<b>${series[0].v}</b> 分・${gamesOf(series)}・${when(series)}`],
