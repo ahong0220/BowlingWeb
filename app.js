@@ -416,8 +416,8 @@ function seasonOf(sessions) {
   const i = sessions.findIndex((s) => isStep(s) && ladder5(s).final);
   return i < 0 ? sessions : sessions.slice(0, i);
 }
-// 羅馬數字（賽季用）
-const roman = (n) => [[50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]].reduce((t, [v, c]) => { while (n >= v) { t += c; n -= v; } return t; }, "");
+// 羅馬數字（賽季用，從第 0 季開始；0 寫作 N，取自拉丁文 nulla）
+const roman = (n) => n === 0 ? "N" : [[50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]].reduce((t, [v, c]) => { while (n >= v) { t += c; n -= v; } return t; }, "");
 // 歷屆賽季冠軍（由新到舊）
 const seasonChamps = () => allSessions.filter(isStep).map((s) => ({ s, n: ladder5(s).final?.[0] })).filter((x) => x.n);
 // 淘汰賽的預設排名：本季積分（同分看本季競賽均分）
@@ -673,7 +673,7 @@ function renderAll() {
   renderGroups();
   const stats = playerStats();
   const st = byPoints() ? standings(stats) : [];
-  $("#secRank").textContent = st.length ? `第 ${roman(seasonChamps().length + 1)} 季・積分排名` : "生涯統計";
+  $("#secRank").textContent = st.length ? `第 ${roman(seasonChamps().length)} 季・積分排名` : "生涯統計";
   renderSummary(st);
   renderRanking(stats);
   renderMonths();
