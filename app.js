@@ -345,7 +345,9 @@ const isLadder = (s) => s.mode === "league" && FIXED5.has(s.format?.type);   // 
 const isStep = (s) => isLadder(s) && s.format.type === "step5";               // 淘汰賽
 const isPts = (s) => isLadder(s) && !isStep(s);                               // 積分賽
 const fixedGames = (s) => (isStep(s) ? STEP_GAMES : planOf(s).length);
-const planOf = (s) => LADDER_PLAN.slice(0, s.format?.games === 5 ? 5 : 6);   // 積分賽可選 5 局（拿掉 G6）或 6 局
+// 積分賽可選 6 局（有輪空）或 5 局（每局都是 A、B 組，不輪空，另有每局加分）
+const perGame = (s) => isPts(s) && s.format.games === 5;
+const planOf = (s) => (s.format?.games === 5 ? ["AB", "AB", "AB", "AB", "AB"] : LADDER_PLAN);
 const STEP_GAMES = 4;
 const LADDER_PLAN = ["AB", "AB", "C", "AB", "AB", "C"];   // 共 6 局
 // 五人積分賽：
@@ -407,6 +409,7 @@ function ladder5(s) {
     if (!rec.done) return { games, final: null };
     if (!ab) pos = [pos[0], ...rb, pos[4]];
     else if (plan[g + 1] !== "AB") pos = [ra[0], ra[1], ...rb];   // 下一局輪空制或已是最後一局：A 組排前兩位
+    // 下一局也是 A、B 組：A 組敗者與 B 組勝者交換
     else pos = [ra[0], rb[0], ra[1], rb[1], rb[2]];
   }
   return { games, final: pos };
@@ -486,7 +489,7 @@ function stepHtml(s, pick) {
 // 每日紀錄上方的賽程表（列＝位置、欄＝G1–G6，與賽制圖相同的排法）
 function ladderHtml(s, pick = false) {   // pick：群組畫面，點選手的格子可直接輸入他的分數
   if (isStep(s)) return stepHtml(s, pick);
-  const L = ladder5(s);
+  const L = ladder5(s), GP = gamePoints(s), np = nightPoints(s);
   const cell = (rec, i, g) => {
     if (!rec) return `<td class="lc-none">—</td>`;
     const n = rec.pos[i], v = s.scores[n]?.[g], b = bonusOf(s, n);
@@ -499,17 +502,17 @@ function ladderHtml(s, pick = false) {   // pick：群組畫面，點選手的�
     const win = k2 >= 0 && !upper(rec, i) && upper(next, k2);
     const lose = k2 >= 0 && upper(rec, i) && !upper(next, k2);
     const tb = (inA || inB) && s.format.ties?.[`${g}${inA ? "A" : "B"}`]?.[n];
-    const sc = (typeof v === "number" ? `${v}${b ? `<small>+${b}</small>` : ""}${tb ? `<small class="tb">加賽 ${tb.join("/")}</small>` : ""}` : "…");
+    const sc = (typeof v === "number" ? `${v}${b ? `<small>+${b}</small>` : ""}${tb ? `<small class="tb">加賽 ${tb.join("/")}</small>` : ""}${GP.per[g]?.has(n) ? `<small class="gp">+${GP.per[g].get(n)} 分</small>` : ""}` : "…");
     const pk = pick ? ` data-gpick="${esc(keyOf(s))}" data-gpn="${esc(n)}" title="輸入 ${esc(n)} 的分數"` : "";
     return `<td class="${cls}${win ? " win" : ""}${lose ? " lose" : ""}${pick ? " pick" : ""}"${pk}><span class="ln">${esc(n)}</span><span class="ls">${sc}</span></td>`;
   };
   const plan = planOf(s), cur = L.final ? -1 : L.games.length - 1;
   // 群組畫面：點表頭的 G1、G2… 可以一次輸入該局所有選手的 10 格
   const head = (g) => pick ? `<th><button type="button" class="lh-btn${g === cur ? " on" : ""}" data-duel="${esc(keyOf(s))}" data-dg="${g}" title="輸入 G${g + 1} 所有選手的 10 格">G${g + 1}</button></th>` : `<th>G${g + 1}</th>`;
-  const rows = [0, 1, 2, 3, 4].map((i) => `<tr><th>${i + 1}</th>${plan.map((_, g) => cell(L.games[g], i, g)).join("")}<td class="l-final">${L.final ? `${medal(i)} ${plink(L.final[i])}` : '<span class="muted">—</span>'}</td><td class="l-pts${LADDER_POINTS[i] < 0 ? " neg" : ""}">${L.final ? signed(LADDER_POINTS[i]) : '<span class="muted">—</span>'}</td></tr>`).join("");
+  const rows = [0, 1, 2, 3, 4].map((i) => `<tr><th>${i + 1}</th>${plan.map((_, g) => cell(L.games[g], i, g)).join("")}<td class="l-final">${L.final ? `${medal(i)} ${plink(L.final[i])}` : '<span class="muted">—</span>'}</td><td class="l-pts">${np ? signed(np.get(L.final[i])) : '<span class="muted">—</span>'}</td></tr>`).join("");
   const last = L.games[L.games.length - 1];
   const tieNote = tieNoteHtml(s, last);
-  return `<div class="ladder-box"><div class="ladder-title">五人積分賽 <span class="hint">綠＝A組、紅＝B組、灰＝輪空；▲ 下一局升到上組、▼ 下一局降到下組</span></div>${tieNote}
+  return `<div class="ladder-box"><div class="ladder-title">五人積分賽${perGame(s) ? "（5 局）" : ""} <span class="hint">${perGame(s) ? "綠＝A組、紅＝B組；每局 A組勝 +3、敗 +2，B組 +2／+1／+0；積分＝最後排名＋每局加分" : "綠＝A組、紅＝B組、灰＝輪空"}；▲ 下一局升到上組、▼ 下一局降到下組</span></div>${tieNote}
     <div class="table-wrap"><table class="ladder stick1"><thead><tr><th>位置</th>${plan.map((_, g) => head(g)).join("")}<th>排名</th><th>積分</th></tr></thead><tbody>${rows}</tbody></table></div></div>`;
 }
 // 選手最近一次競賽的加分（新增紀錄時自動帶入）
@@ -550,12 +553,33 @@ function placesOf(s) {
 }
 // 競賽積分：五人積分賽打完後，依最終排名第 1～5 名給分（由成績即時計算，不另外存）
 const LADDER_POINTS = [20, 15, 10, 5, 0];
+const GAME_POINTS = { A: [3, 2], B: [2, 1, 0] };   // 5 局積分賽的每局加分：A 組勝／敗、B 組第一／二／三
+// 每局加分：Map(選手 → 已打完的局累計的加分)；第 g 局各人的加分在 per[g]
+function gamePoints(s) {
+  const map = new Map(), per = [];
+  if (perGame(s)) ladder5(s).games.forEach((rec, g) => {
+    per[g] = new Map();
+    if (!rec.done) return;
+    [["A", rec.ra], ["B", rec.rb]].forEach(([k, res]) => res.forEach((n, i) => {
+      per[g].set(n, GAME_POINTS[k][i]);
+      map.set(n, (map.get(n) || 0) + GAME_POINTS[k][i]);
+    }));
+  });
+  return { map, per };
+}
+// 一場積分賽各人拿到的積分（最後排名＋每局加分），打完才算；回傳 Map 或 null
+function nightPoints(s) {
+  const fin = ladder5(s).final;
+  if (!fin) return null;
+  const gp = gamePoints(s).map;
+  return new Map(fin.map((n, i) => [n, LADDER_POINTS[i] + (gp.get(n) || 0)]));
+}
 const signed = (v) => (v < 0 ? String(v) : `+${v}`);
 // 累計積分：Map(選手 → 積分)，只有打完的五人積分賽才有
 function pointsMap(sessions) {
   const map = new Map();
   sessions.filter(isPts).forEach((s) => {
-    ladder5(s).final?.forEach((n, i) => map.set(n, (map.get(n) || 0) + LADDER_POINTS[i]));
+    nightPoints(s)?.forEach((v, n) => map.set(n, (map.get(n) || 0) + v));
   });
   return map;
 }
@@ -570,14 +594,15 @@ function standings(stats) {
     const list = [...map.values()].filter((x) => x[key] != null).sort((a, b) => b[key] - a[key]);
     list.forEach((x) => x[to] = 1 + list.filter((y) => y[key] > x[key]).length);
   };
-  finals.forEach(({ final }, k) => {
+  finals.forEach(({ s, final }, k) => {
+    const np = nightPoints(s);
     if (k === finals.length - 1) map.forEach((x) => x.before = x.points);
     final.forEach((n, i) => {
       if (!map.has(n)) map.set(n, { name: n, points: 0, wins: 0, played: 0, form: [], delta: null });
       const x = map.get(n);
-      x.points += LADDER_POINTS[i]; x.played++; x.form.push(i + 1);
+      x.points += np.get(n); x.played++; x.form.push(i + 1);
       if (i === 0) x.wins++;
-      if (k === finals.length - 1) x.delta = LADDER_POINTS[i];
+      if (k === finals.length - 1) x.delta = np.get(n);
     });
   });
   rankAll("points", "rank"); rankAll("before", "prev");
@@ -1894,7 +1919,7 @@ function syncFormat() {
   $("#editor").classList.toggle("need-size", league && isNew && !edSize);
   $("#edFmtNote").textContent = !league ? "" : !edSize ? (isNew ? "請先選擇競賽人數" : "")
     : edStep ? "五人淘汰賽（共 4 局）：排名一～五預設為本季積分排名，可以調整；打完後積分歸零、開始新賽季"
-    : edLadder ? `五人積分賽（共 ${edLadderN} 局）：排名一～五預設為上次競賽結束的排名，可以調整`
+    : edLadder ? `五人積分賽（共 ${edLadderN} 局${edLadderN === 5 ? "，每局 A、B 組不輪空，另有每局加分" : ""}）：排名一～五預設為上次競賽結束的排名，可以調整`
     : "這個人數還沒有賽制，依加分後總分排名";
   // 五人淘汰賽：選手與局數（6 局）都是固定的
   $("#edLadderNBox").hidden = !edLadder || edStep;
