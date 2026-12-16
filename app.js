@@ -711,8 +711,11 @@ function renderSummary(st = []) {
   if (!data.sessions.length) { el.innerHTML = ""; $("#curMonth").innerHTML = ""; renderTicker([]); return; }
   const m = data.sessions[0].date.slice(0, 7); // sessions 由新到舊
   $("#curMonth").innerHTML = `<span class="yr">${m.slice(0, 4)}</span><b>${+m.slice(5)}</b><span class="mo">月</span>`;
-  const sess = data.sessions.filter((s) => s.date.startsWith(m));
-  const games = new Map();               // 選手 -> 本月所有局
+  // 競賽：統計本賽季（標題為「本季焦點」）；練習、全部：統計本月
+  const sea = byPoints(), P = sea ? "本季" : "本月";
+  $("#focusTitle").textContent = `${P}焦點`;
+  const sess = sea ? seasonOf(data.sessions) : data.sessions.filter((s) => s.date.startsWith(m));
+  const games = new Map();               // 選手 -> 本月（本季）所有局
   let high = [], series = [], dayAvg = []; // 最高單局、單日最高總分、單日最高均分（同分全列）
   const best = (list, item) => (!list.length || item.v > list[0].v ? [item] : item.v === list[0].v ? [...list, item] : list);
   sess.forEach((s) => Object.entries(s.scores).forEach(([n, a]) => {
@@ -739,36 +742,36 @@ function renderSummary(st = []) {
   }));
   games.forEach((g, n) => lm.push({ v: sum(g) / g.length, n, g: g.length, days: mdays.get(n).size }));
   focusLists = [
-    { title: "本月最高分", head: ["分數", "日期", "局次"], list: lg,
+    { title: `${P}最高分`, head: ["分數", "日期", "局次"], list: lg,
       row: (x) => [frBtn(x.s, x.n, x.gi, x.v), dateTxt(x.s), `第 ${x.gi + 1} 局`] },
     { title: "單日最高總分", head: ["總分", "局數", "日期"], list: ls,
       row: (x) => [x.v, x.g, dateTxt(x.s)] },
     { title: "單日最高均分", head: ["均分", "局數", "日期"], list: la,
       row: (x) => [fmt(x.v), x.g, dateTxt(x.s)] },
-    { title: "本月最高均分", head: ["均分", "局數", "打球天數"], list: lm,
+    { title: `${P}最高均分`, head: ["均分", "局數", "打球天數"], list: lm,
       row: (x) => [fmt(x.v), x.g, x.days] },
   ];
-  focusMonth = m;
-  // 四格卡片：本月焦點（每個模式都顯示）
+  focusMonth = sea ? `第 ${roman(seasonChamps().length)} 季` : monthLabel(m);
+  // 四格卡片：本月（本季）焦點，每個模式都顯示
   const uniq = (a) => [...new Set(a)];
   const who = (list) => uniq(list.map((x) => esc(x.n))).join("、");
   const when = (list) => uniq(list.map((x) => x.d.slice(5).replace("-", "/"))).join("、");
   const gamesOf = (list) => `${uniq(list.map((x) => x.g)).join("／")} 局`;
   const whoDay = (list) => list.map((x) => `${esc(x.n)}・${x.d.slice(5).replace("-", "/")}`).join("；");
   const unit = (list) => `<small class="unit">${gamesOf(list)}</small>`;
-  const cards = [
-    ["本月最高分", high[0].v, whoDay(high)],
+  const cards = !games.size ? [] : [   // 剛開始新賽季、還沒有紀錄時不顯示卡片
+    [`${P}最高分`, high[0].v, whoDay(high)],
     ["單日最高總分", `${series[0].v}${unit(series)}`, whoDay(series)],
     ["單日最高均分", `${fmt(dayAvg[0].v)}${unit(dayAvg)}`, whoDay(dayAvg)],
-    ["本月最高均分", `${fmt(avgKing[0].v)}${unit(avgKing)}`, avgKing.map((x) => `${esc(x.n)}・${+m.slice(5)} 月`).join("；")],
+    [`${P}最高均分`, `${fmt(avgKing[0].v)}${unit(avgKing)}`, avgKing.map((x) => `${esc(x.n)}・${sea ? focusMonth : `${+m.slice(5)} 月`}`).join("；")],
   ];
-  el.innerHTML = cards.map(([l, v, sub], i) =>
+  el.innerHTML = !cards.length ? `<p class="hint">${P}還沒有紀錄。</p>` : cards.map(([l, v, sub], i) =>
     `<div class="card focus-card" data-focus="${i}" role="button" tabindex="0" title="查看前 10 名"><div class="label">${l}<span class="focus-more">前 10 ›</span></div><div class="value">${v}</div><div class="sub">${sub}</div></div>`).join("");
-  // 跑馬燈：競賽播報最新一次競賽（賽季戰報），練習、全部播報本月焦點
+  // 跑馬燈：競賽播報最新一次競賽，練習、全部播報本月焦點
   if (byPoints()) {
     const news = battleNews(st, data.sessions[0]);
     focusLists.push(...news.map((x) => x.list));
-    renderTicker(news.map((x) => [x.label, x.value, x.sub]), "賽季戰報", 4);
+    renderTicker(news.map((x) => [x.label, x.value, x.sub]), "本季焦點", 4);
     return;
   }
   renderTicker([
@@ -830,7 +833,7 @@ function openFocus(i) {
     else rows.push({ x, rank, out: true });
   });
   const shown = rows.filter((r) => !r.out);
-  $("#tvTitle").innerHTML = `${f.title}<span class="fv-sub">${f.sub || `${monthLabel(focusMonth)}・前 10 名`}</span>`;
+  $("#tvTitle").innerHTML = `${f.title}<span class="fv-sub">${f.sub || `${focusMonth}・前 10 名`}</span>`;
   $("#tvBody").innerHTML = `<div class="table-wrap"><table class="top-table"><thead><tr><th>#</th><th>選手</th>${f.head.map((h) => `<th>${h}</th>`).join("")}</tr></thead><tbody>` +
     shown.map(({ x, rank }) => `<tr class="${rank === 1 ? "top1" : ""}"><td>${medal(rank - 1)}</td><td>${plink(x.n)}</td>${f.row(x).map((c, j) => `<td class="${j === 0 ? "strong" : ""}">${c}</td>`).join("")}</tr>`).join("") +
     `</tbody></table></div>`;
