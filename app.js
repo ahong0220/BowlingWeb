@@ -1574,7 +1574,7 @@ const uniBtns = (n, attr, label, cur = -1) => `<div class="uni"><span class="uni
 function groupUni(s) {
   const key = esc(keyOf(s)), attr = (g) => `data-duel="${key}" data-dg="${g}"`;
   const used = Math.max(0, ...[...Object.values(s.scores), ...Object.values(s.frames)].map((a) => a.length));
-  return uniBtns(Math.max(3, used + 1), attr, (g) => `第 ${g + 1} 局`);
+  return uniBtns(Math.max(5, used + 1), attr, (g) => `第 ${g + 1} 局`);
 }
 function duelSwitch(x) {
   if (x === frEdit) return;
@@ -1854,7 +1854,7 @@ function openEditor(idx = -1, finish = false) {
   } else {
     $("#editorTitle").textContent = "新增紀錄";
     edSize = "";
-    edLadderN = 6;
+    edLadderN = 5;   // 新增紀錄預設 5 局
     edSeeds = defaultSeeds(new Date().toLocaleDateString("sv-SE"));
     $("#edDate").value = new Date().toLocaleDateString("sv-SE");
     syncDateText();
@@ -1863,7 +1863,7 @@ function openEditor(idx = -1, finish = false) {
     // 預設帶入上一次出席的選手
     const last = data.sessions[0] ? Object.keys(data.sessions[0].scores) : [];
     edRows = (last.length ? last : ["", ""]).map((name) => ({ name, bonus: name ? String(lastBonus(name)) : "", scores: [] }));
-    edGames = 3;
+    edGames = 5;
     edVideos = [];
     edImages = [];
     $("#edDelete").hidden = true;
@@ -2368,7 +2368,7 @@ function loadEntryPlayer(name) {
   enRow = { name, isNew: false, scores: a.map((v) => (v == null ? "" : String(v))), frames: [...((s && s.frames[name]) || [])] };
   const b = s?.bonus[name] ?? (name ? lastBonus(name) : "");
   $("#enBonus").value = b === "" || b == null ? "" : String(b);
-  enGames = s && isLadder(s) ? fixedGames(s) : Math.max(3, enRow.scores.length, enRow.frames.length);
+  enGames = s && isLadder(s) ? fixedGames(s) : Math.max(5, enRow.scores.length, enRow.frames.length);
   $("#enAddGame").hidden = $("#enRmGame").hidden = !!(s && isLadder(s));   // 五人淘汰賽固定 6 局
   $("#enRemove").hidden = !(s && name && name in s.scores);
   drawEntry();
