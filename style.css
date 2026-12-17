@@ -954,3 +954,8 @@ table.ladder.step td.st-win .ln { color: var(--volt); }
 .ladder th .lh-btn { padding: 4px 12px; font: 600 .85rem var(--num); border-radius: 999px; min-height: 0; }
 .ladder th .lh-btn.on { background: var(--volt); color: #0a0a0b; border-color: var(--volt); }
 table.ladder .ls small.gp { display: block; color: var(--volt); margin: 1px 0 0; font-weight: 600; }
+/* 建立群組：選手名單 */
+.roster-list { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip-btn { padding: 6px 14px; border-radius: 999px; font-size: .88rem; }
+.chip-btn.on { background: var(--volt); color: #0a0a0b; border-color: var(--volt); font-weight: 600; }
+.chip-btn.add { border-style: dashed; color: var(--muted); }

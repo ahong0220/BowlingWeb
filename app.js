@@ -1832,7 +1832,7 @@ function openEditor(idx = -1, finish = false) {
   const s = typeof idx === "object" ? idx : idx >= 0 ? data.sessions[idx] : null;
   editingSession = s;
   edFinish = !!(s && finish);
-  edUploaded = []; edSaved = false;
+  edUploaded = []; edSaved = false; edRoster = [];
   $("#edError").textContent = "";
   setEdKind("full");
   $("#edKindRow").hidden = !!s;
@@ -1894,6 +1894,28 @@ function syncEdKind() {
   $("#editor").classList.toggle("kind-group", g);
   $("#edSubmit").textContent = g ? "建立群組" : edFinish ? "完成" : "儲存";
   $("#edSaveOnly").hidden = !edFinish || g;
+  drawRoster();
+}
+// 建立群組：先選好這次的選手名單（五人賽制用上面的排名，不需要另外選）
+let edRoster = [];
+function drawRoster() {
+  const box = $("#edRoster");
+  box.hidden = !(getEdKind() === "group" && !editingSession && !edLadder && !$("#editor").classList.contains("need-size"));
+  if (box.hidden) return;
+  const list = [...new Set([...edRoster, ...knownPlayers()])];
+  box.innerHTML = `<div class="seeds-title">選手名單 <span class="hint">點選這次要打的選手（已選 ${edRoster.length} 人）</span></div><div class="roster-list">`
+    + list.map((n) => `<button type="button" class="chip-btn${edRoster.includes(n) ? " on" : ""}" data-roster="${esc(n)}">${edRoster.includes(n) ? "✓ " : ""}${esc(n)}</button>`).join("")
+    + `<button type="button" class="chip-btn add" data-roster-new>＋ 新增選手</button></div>`;
+  box.querySelectorAll("[data-roster]").forEach((b) => b.onclick = () => {
+    const n = b.dataset.roster;
+    edRoster = edRoster.includes(n) ? edRoster.filter((x) => x !== n) : [...edRoster, n];
+    drawRoster();
+  });
+  box.querySelector("[data-roster-new]").onclick = () => {
+    const n = (prompt("新選手姓名") || "").trim();
+    if (n && !edRoster.includes(n)) edRoster.push(n);
+    drawRoster();
+  };
 }
 document.querySelectorAll('input[name="edKind"]').forEach((r) => r.onchange = syncEdKind);
 
@@ -1931,6 +1953,7 @@ function syncFormat() {
   $("#edAddGame").hidden = edLadder;
   $("#edRemoveGame").hidden = edLadder;
   drawSeeds();
+  drawRoster();
   if (edLadder) {
     syncLadderRows();
     edGames = edStep ? STEP_GAMES : edLadderN;
@@ -2182,7 +2205,9 @@ $("#editorForm").onsubmit = async (e) => {
   if (!editingSession && getEdKind() === "group") {
     const ex = !hasIds && allSessions.find((s) => s.date === date && s.mode === mode);
     if (ex) return err(`${date} 已經有「${MODES[mode]}」的紀錄了。要在同一天建立多筆，請先在 Supabase 執行 migrate-011-multi-sessions.sql。`);
-    const g = { id: hasIds ? newId() : null, date, mode, note: getPlace(), scores: {}, bonus: {}, videos: [], images: [], frames: {}, isOpen: true, format };
+    if (!edLadder && !edRoster.length) return err("請先選擇選手名單。");
+    // 名單上的選手先放空白分數，群組的「統一輸入」與「輸入我的分數」就會列出他們
+    const g = { id: hasIds ? newId() : null, date, mode, note: getPlace(), scores: edLadder ? {} : Object.fromEntries(edRoster.map((n) => [n, []])), bonus: {}, videos: [], images: [], frames: {}, isOpen: true, format };
     await ensurePlace(g.note);
     if (await persist([g])) {
       edSaved = true;
@@ -2321,6 +2346,12 @@ async function saveFormat(s, format) {
 /* ---------- 群組：先建立空的紀錄，各管理員再分別輸入自己的分數 ---------- */
 // 上方「進行中的群組」：建立後還沒按「完成」的群組（資料庫還沒有 is_open 欄位時，只顯示還沒有人輸入的群組）
 const isOpenGroup = (s) => s.isOpen === true || (s.isOpen === null && !hasScores(s));
+// 群組的選手：名單上還沒輸入的人以灰字顯示
+function grpWho(s, names) {
+  const roster = isLadder(s) ? [] : Object.keys(s.scores).filter((n) => !names.includes(n));
+  if (!names.length && !roster.length) return '<span class="muted">還沒有人輸入</span>';
+  return [names.length ? `已輸入 ${names.length} 人：${names.map(esc).join("、")}` : "", roster.length ? `<span class="muted">${names.length ? "；" : ""}還沒輸入：${roster.map(esc).join("、")}</span>` : ""].join("");
+}
 function renderGroups() {
   const el = $("#groups");
   if (!el) return;
@@ -2331,7 +2362,7 @@ function renderGroups() {
     return `<div class="grp">
       <span class="grp-date">${esc(s.date.slice(5).split("-").map(Number).join("/"))}</span>${modeTag(s.mode)}${s.mode === "league" && s.format?.size ? `<span class="grp-fmt">${s.format.size} 人${isStep(s) ? "淘汰賽" : isLadder(s) ? "積分賽" : ""}</span>` : ""}
       <span class="grp-place">${esc(s.note) || '<span class="muted">—</span>'}</span>
-      <span class="grp-who">${names.length ? `已輸入 ${names.length} 人：${names.map(esc).join("、")}` : '<span class="muted">還沒有人輸入</span>'}</span>
+      <span class="grp-who">${grpWho(s, names)}</span>
       <span class="grp-act"><button type="button" class="primary" data-gentry="${esc(keyOf(s))}">輸入我的分數</button><button type="button" data-gedit="${esc(keyOf(s))}">編輯全部／完成</button></span>
       ${isLadder(s) ? "" : groupUni(s)}
       ${isLadder(s) ? `<div class="grp-ladder">${ladderHtml(s, true)}<p class="hint">${isStep(s) ? "按「輸入」可以輸入兩位選手的 10 格；點選手那一列則只輸入他一人的分數。" : "點表頭的 G1、G2…可以一次輸入該局五位選手的 10 格；點選手的格子則只輸入他一人的分數。"}</p></div>` : ""}
