@@ -1175,18 +1175,18 @@ function openPlayer(name) {
       return `<td class="${cls}">${typeof v === "number" ? v : "—"}</td>`;
     }).join("")}<td>${d.tot}</td><td class="${d.avg === bestDay ? "best" : "strong"}">${fmt(d.avg)}</td><td class="${d.clean && d.clean === bestClean ? "best" : ""}">${pctCell(d.clean)}</td><td>${d.place} / ${d.people}</td></tr>`).join("") + `</tbody></table>`;
 
-  // 200+ 紀錄：前 10 高分
+  // 前 10 最高分（不限 200 分以上）
   const tops = days.flatMap((d) => d.a.map((v, gi) => ({ v, gi, d })))
-    .filter((x) => typeof x.v === "number" && x.v >= 200)
+    .filter((x) => typeof x.v === "number")
     .sort((a, b) => b.v - a.v || b.d.s.date.localeCompare(a.d.s.date) || a.gi - b.gi);
   const topTable = tops.length
     ? `<table><thead><tr><th>#</th><th>分數</th><th>日期</th><th>局次</th><th>地點</th></tr></thead><tbody>` +
       tops.slice(0, 10).map((x, i) => {
         const si = data.sessions.indexOf(x.d.s), fr = x.d.s.frames?.[name]?.[x.gi];
         const sc = fr ? `<button type="button" class="fr-score" data-frs="${si}" data-frn="${esc(name)}" data-frg="${x.gi}" title="查看 10 格紀錄">${x.v}</button>` : x.v;
-        return `<tr><td>${i + 1}</td><td class="${x.v === p.high ? "day-high" : "game-high"}">${sc}</td><td>${esc(x.d.s.date)}</td><td>第 ${x.gi + 1} 局</td><td>${esc(x.d.s.note || "—")}</td></tr>`;
+        return `<tr><td>${i + 1}</td><td class="${x.v === p.high ? "day-high" : x.v >= 200 ? "game-high" : "strong"}">${sc}</td><td>${esc(x.d.s.date)}</td><td>第 ${x.gi + 1} 局</td><td>${esc(x.d.s.note || "—")}</td></tr>`;
       }).join("") + `</tbody></table>`
-    : `<p class="muted p-empty">還沒有 200 分以上的紀錄。</p>`;
+    : `<p class="muted p-empty">還沒有分數紀錄。</p>`;
   const fold = (key, title, sub, body) => `<details class="month-fold p-fold" data-pfold="${key}" ${pFoldOpen(key) ? "open" : ""}>
     <summary class="month-head p-head"><span class="mchev" aria-hidden="true"></span><h3>${title}</h3>${sub ? `<span class="p-sub">${sub}</span>` : ""}</summary>${body}</details>`;
 
@@ -1195,7 +1195,7 @@ function openPlayer(name) {
     <div class="cards">${cards.map(([l, v, sub]) => `<div class="card"><div class="label">${l}</div><div class="value">${v}</div><div class="sub">${esc(sub)}</div></div>`).join("")}</div>
     ${ratesHtml}
     ${fold("month", "每月均分", `${mlist.length} 個月`, `<div class="table-wrap">${monthTable}</div>`)}
-    ${fold("top", "200+ 紀錄", tops.length ? `共 ${tops.length} 局${tops.length > 10 ? "・顯示前 10 高" : ""}` : "", tops.length ? `<div class="table-wrap">${topTable}</div>` : topTable)}
+    ${fold("top", "前 10 最高分", tops.length ? `共 ${tops.length} 局` : "", tops.length ? `<div class="table-wrap">${topTable}</div>` : topTable)}
     ${fold("days", "歷史紀錄", `${new Set(days.map((d) => d.s.date)).size} 天${new Set(days.map((d) => d.s.date)).size !== days.length ? `・${days.length} 筆` : ""}`, `<p class="color-key"><span class="day-high">■</span> 個人最高分　<span class="game-high">■</span> 200 分以上</p>
     <div class="table-wrap">${dayTable}</div>`)}`;
   $("#pBody").querySelectorAll("details[data-pfold]").forEach((d) => d.ontoggle = () => pFold.set(d.dataset.pfold, d.open));
